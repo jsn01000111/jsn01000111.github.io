@@ -1,8 +1,19 @@
 <!DOCTYPE html>
+<!--
+  Web Boy — browser handheld emulator shell
+  Copyright (c) 2026 JSN01000111
+  Licensed under the GNU GPL v3.0 or later. See README.md.
+-->
+<!--
+  Web Boy
+  Copyright (c) 2026 Your Name
+  Emulation powered by WasmBoy (GPL-3.0) — see README.md
+-->
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#151517" />
   <title>Web Game Boy</title>
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -11,30 +22,84 @@
     <h1>Welcome to Web Game Boy!</h1>
     <p>This emulator is designed for mobile devices.</p>
     <p>Please open this page on your phone or tablet to play.</p>
-    <p>Or, if you're on desktop and want to try, resize your browser window to a mobile size.</p>
-    <button id="continue-button" style="display: none;">Continue to Emulator</button>
+    <p>On desktop you can still continue — use the keyboard:<br>
+      <kbd>Arrows</kbd> move · <kbd>Z</kbd> A · <kbd>X</kbd> B · <kbd>Enter</kbd> Start · <kbd>Shift</kbd> Select</p>
+    <button id="continue-button" hidden>Continue to Emulator</button>
   </div>
 
-  <div id="gameboy" style="display: none;">
-    <div id="screen-container">
-      <canvas id="screen"></canvas>
+  <main id="gameboy" class="hidden" aria-label="Handheld emulator">
+    <!-- Top edge: power switch (tap it to insert a cartridge / load a ROM) -->
+    <div class="top-rail">
+      <label class="power" for="rom-loader" title="Load ROM">
+        <span class="power-tri">◀</span>OFF<span class="power-dot">•</span>ON<span class="power-tri">▶</span>
+      </label>
     </div>
-    <div id="controls">
-      <div id="dpad">
-        <button class="dpad-btn" id="up" ontouchstart="press('ArrowUp')" ontouchend="release('ArrowUp')" onclick="press('ArrowUp')" onmouseup="release('ArrowUp')">▲</button>
-        <button class="dpad-btn" id="left" ontouchstart="press('ArrowLeft')" ontouchend="release('ArrowLeft')" onclick="press('ArrowLeft')" onmouseup="release('ArrowLeft')">◀</button>
-        <button class="dpad-btn" id="down" ontouchstart="press('ArrowDown')" ontouchend="release('ArrowDown')" onclick="press('ArrowDown')" onmouseup="release('ArrowDown')">▼</button>
-        <button class="dpad-btn" id="right" ontouchstart="press('ArrowRight')" ontouchend="release('ArrowRight')" onclick="press('ArrowRight')" onmouseup="release('ArrowRight')">▶</button>
+
+    <!-- Screen bezel -->
+    <section class="bezel">
+      <div class="bezel-label"><span>WEB BOY · LCD 160×144</span></div>
+      <div class="screen-row">
+        <div class="led-wrap">
+          <span id="power-led" class="led"></span>
+          <span class="led-label">POWER</span>
+        </div>
+        <div id="screen-container">
+          <canvas id="screen" width="160" height="144"></canvas>
+          <div id="screen-msg">
+            <strong>INSERT<br>CARTRIDGE</strong>
+            <small>tap here to load a .gb / .gbc ROM</small>
+          </div>
+        </div>
+        <div></div>
       </div>
-      <div id="buttons">
-        <button class="action-btn" id="a" ontouchstart="press('KeyZ')" ontouchend="release('KeyZ')" onclick="press('KeyZ')" onmouseup="release('KeyZ')">A</button>
-        <button class="action-btn" id="b" ontouchstart="press('KeyX')" ontouchend="release('KeyX')" onclick="press('KeyX')" onmouseup="release('KeyX')">B</button>
-        <button class="action-btn" id="start" ontouchstart="press('Enter')" ontouchend="release('Enter')" onclick="press('Enter')" onmouseup="release('Enter')">Start</button>
-        <button class="action-btn" id="select" ontouchstart="press('ShiftRight')" ontouchend="release('ShiftRight')" onclick="press('ShiftRight')" onmouseup="release('ShiftRight')">Select</button>
+    </section>
+
+    <div class="logo"><span class="logo-a">Web</span> <span class="logo-b">BOY</span></div>
+
+    <!-- D-pad + A/B -->
+    <section class="controls">
+      <div id="dpad" aria-label="D-pad" role="group">
+        <div class="dpad-cross">
+          <span class="dpad-bar h"></span>
+          <span class="dpad-bar v"></span>
+          <span class="dpad-arrow up"></span>
+          <span class="dpad-arrow down"></span>
+          <span class="dpad-arrow left"></span>
+          <span class="dpad-arrow right"></span>
+          <span class="dpad-dimple"></span>
+        </div>
       </div>
+
+      <div class="ab">
+        <div class="ab-item">
+          <button class="btn-round" data-key="B" aria-label="B"></button>
+          <span class="btn-label">B</span>
+        </div>
+        <div class="ab-item">
+          <button class="btn-round" data-key="A" aria-label="A"></button>
+          <span class="btn-label">A</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Start / Select -->
+    <section class="menu-buttons">
+      <div class="pill-item">
+        <button class="btn-pill" data-key="SELECT" aria-label="Select"></button>
+        <span class="btn-label">SELECT</span>
+      </div>
+      <div class="pill-item">
+        <button class="btn-pill" data-key="START" aria-label="Start"></button>
+        <span class="btn-label">START</span>
+      </div>
+    </section>
+
+    <div class="speaker" aria-hidden="true">
+      <span></span><span></span><span></span><span></span><span></span><span></span>
     </div>
-    <input type="file" id="rom-loader" accept=".gb,.gbc" />
-  </div>
+
+    <input type="file" id="rom-loader" class="visually-hidden" accept=".gb,.gbc" />
+  </main>
 
   <script src="https://cdn.jsdelivr.net/npm/wasmboy@0.7.1/dist/wasmboy.wasm.umd.js"></script>
   <script src="emulator.js"></script>
