@@ -6,11 +6,15 @@
 
 /* ============================================================
    Web Game Boy — classic handheld look
-   Every size is in "u" (1/100 of the device width), so the
-   whole console scales to fit any phone without media queries.
+   Every size is in "u" (1/100 of the device width), so the whole
+   console scales to fit any phone or tablet. Phones held sideways
+   switch to a wide layout (see the bottom of this file).
    ============================================================ */
 :root {
-  --gb-w: min(94vw, 57vh, 430px);
+  /* screen space left after notches / home bar */
+  --safe-w: calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  --safe-h: calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  --gb-w: min(calc(var(--safe-w) * .94), calc(var(--safe-h) * .58), 680px);
   --u: calc(var(--gb-w) / 100);
 
   --shell-hi: #dcdbd7;
@@ -28,7 +32,9 @@
 }
 
 @supports (height: 100dvh) {
-  :root { --gb-w: min(94vw, 57dvh, 430px); }
+  :root {
+    --safe-h: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
 }
 
 * { box-sizing: border-box; }
@@ -306,7 +312,6 @@ body {
   position: absolute;
   inset: calc(var(--u) * 2.5);
   pointer-events: none;
-  transition: transform 60ms ease-out;
   filter: drop-shadow(0 calc(var(--u) * .9) calc(var(--u) * .5) rgba(0,0,0,.45));
 }
 .dpad-bar {
@@ -378,7 +383,6 @@ body {
   box-shadow:
     0 calc(var(--u) * 1) 0 var(--ab-dark),
     0 calc(var(--u) * 1.6) calc(var(--u) * 1.6) rgba(0,0,0,.4);
-  transition: transform 50ms, box-shadow 50ms;
   touch-action: none;
 }
 .btn-round.pressed {
@@ -431,7 +435,6 @@ body {
     0 0 0 calc(var(--u) * .9) rgba(0,0,0,.07),
     0 calc(var(--u) * .6) 0 #5f5f68,
     0 calc(var(--u) * .9) calc(var(--u) * 1) rgba(0,0,0,.3);
-  transition: transform 50ms, box-shadow 50ms;
   touch-action: none;
 }
 .btn-pill.pressed {
@@ -463,3 +466,64 @@ body {
 
 button:focus { outline: none; }
 button:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
+
+/* ============================================================
+   Wide layout — phones held sideways (and other short screens)
+   D-pad | screen | A/B side by side, so the screen stays big.
+   ============================================================ */
+@media (orientation: landscape) and (max-height: 600px) {
+  :root {
+    /* the wide console is ~180u × 92u */
+    --u: min(calc(var(--safe-w) * .96 / 180), calc(var(--safe-h) * .94 / 92));
+  }
+
+  #gameboy {
+    width: calc(var(--u) * 180);
+    aspect-ratio: auto;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    grid-template-rows: auto auto auto;
+    grid-template-areas:
+      "rail rail  rail"
+      "dpad bezel ab"
+      "logo menu  speaker";
+    align-items: center;
+    padding: 0 calc(var(--u) * 7) calc(var(--u) * 3);
+    border-radius:
+      calc(var(--u) * 4) calc(var(--u) * 4) calc(var(--u) * 14) calc(var(--u) * 4);
+  }
+
+  .top-rail { grid-area: rail; }
+  .controls { display: contents; }          /* let D-pad and A/B join the grid */
+
+  .bezel {
+    grid-area: bezel;
+    width: calc(var(--u) * 78);
+    margin-top: calc(var(--u) * 3);
+    padding-bottom: calc(var(--u) * 4);
+  }
+  .screen-row { grid-template-columns: 1fr auto 1fr; }
+
+  #dpad { grid-area: dpad; justify-self: center; margin: 0; }
+  .ab   { grid-area: ab;   justify-self: center; margin: 0; }
+
+  .logo {
+    grid-area: logo;
+    justify-self: center;
+    margin: 0;
+  }
+  .logo-a { font-size: calc(var(--u) * 3.6); }
+  .logo-b { font-size: calc(var(--u) * 5.4); }
+
+  .menu-buttons {
+    grid-area: menu;
+    margin: calc(var(--u) * 1) 0 0;
+  }
+
+  .speaker {
+    grid-area: speaker;
+    position: static;
+    justify-self: center;
+    transform: rotate(-28deg) scale(.6);
+  }
+}
