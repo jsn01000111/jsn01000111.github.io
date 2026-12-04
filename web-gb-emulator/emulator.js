@@ -1,165 +1,230 @@
-// Initialize WasmBoy
-let wasmboyInstance = null;
-const canvas = document.getElementById('screen');
-const romLoader = document.getElementById('rom-loader');
-const gameboyContainer = document.getElementById('gameboy');
-const introScreen = document.getElementById('intro-screen');
-const continueButton = document.getElementById('continue-button');
+/*!
+ * Web Boy — browser handheld emulator shell
+ * Copyright (c) 2026 JSN01000111
+ * Licensed under the GNU GPL v3.0 or later. See README.md.
+ */
+/*!
+ * Web Boy
+ * Copyright (c) 2026 Your Name
+ * Emulation powered by WasmBoy (GPL-3.0) — see README.md
+ */
 
-// Input state tracking
-const inputState = {
-  ArrowUp: false,
-  ArrowDown: false,
-  ArrowLeft: false,
-  ArrowRight: false,
-  KeyZ: false, // A
-  KeyX: false, // B
-  Enter: false, // Start
-  ShiftRight: false // Select
-};
+(() => {
+  'use strict';
 
-// Map keys to Game Boy inputs
-const keyMap = {
-  ArrowUp: 'UP',
-  ArrowDown: 'DOWN',
-  ArrowLeft: 'LEFT',
-  ArrowRight: 'RIGHT',
-  KeyZ: 'A',
-  KeyX: 'B',
-  Enter: 'START',
-  ShiftRight: 'SELECT'
-};
+  // The UMD build exposes the emulator as window.WasmBoy.WasmBoy
+  const WB = (window.WasmBoy && window.WasmBoy.WasmBoy) || window.WasmBoy || null;
 
-// --- Mobile Detection and Intro Screen Logic ---
-function isMobile() {
-  const userAgent = navigator.userAgent || navigator.vendor || window.opera;
-  return /android|iphone|ipad|ipod|blackberry|windows phone/i.test(userAgent) ||
-         (navigator.maxTouchPoints > 0 && /Mobi|Tablet|Safari/i.test(userAgent));
-}
+  const canvas = document.getElementById('screen');
+  const romLoader = document.getElementById('rom-loader');
+  const gameboy = document.getElementById('gameboy');
+  const introScreen = document.getElementById('intro-screen');
+  const continueButton = document.getElementById('continue-button');
+  const screenMsg = document.getElementById('screen-msg');
+  const powerLed = document.getElementById('power-led');
+  const dpad = document.getElementById('dpad');
+  const dpadCross = dpad.querySelector('.dpad-cross');
 
-function showEmulator() {
-  introScreen.style.display = 'none';
-  gameboyContainer.style.display = 'flex'; // Or 'block' if you've set it to that in CSS
-}
+  let configured = false;
+  let romLoaded = false;
 
-function showIntroScreen() {
-  introScreen.style.display = 'flex';
-  gameboyContainer.style.display = 'none';
-}
+  // ---------------- Joypad state ----------------
+  const joypad = {
+    UP: false, DOWN: false, LEFT: false, RIGHT: false,
+    A: false, B: false, START: false, SELECT: false
+  };
 
-// Initial check on page load
-if (isMobile() || window.innerWidth <= 768) { // Consider typical mobile max width
-  showEmulator();
-} else {
-  showIntroScreen();
-  // Show a 'Continue' button on desktop only if they want to override
-  continueButton.style.display = 'block';
-  continueButton.addEventListener('click', showEmulator);
-}
+  function sendJoypad() {
+    if (!romLoaded || !WB) return;
+    try { WB.setJoypadState({ ...joypad }); } catch (e) { /* ignore */ }
+  }
 
-// Listen for window resize to adjust display (e.g., if user resizes desktop browser)
-window.addEventListener('resize', () => {
+  function setButton(name, down) {
+    if (joypad[name] === down) return;
+    joypad[name] = down;
+    if (down && navigator.vibrate) navigator.vibrate(8);
+    const el = document.querySelector(`[data-key="${name}"]`);
+    if (el) el.classList.toggle('pressed', down);
+    if (['UP', 'DOWN', 'LEFT', 'RIGHT'].includes(name)) updateDpadTilt();
+    sendJoypad();
+  }
+
+  function releaseAll() {
+    Object.keys(joypad).forEach((k) => setButton(k, false));
+  }
+
+  // Tilt the cross toward the pressed direction(s)
+  function updateDpadTilt() {
+    const x = (joypad.RIGHT ? 1 : 0) - (joypad.LEFT ? 1 : 0);
+    const y = (joypad.DOWN ? 1 : 0) - (joypad.UP ? 1 : 0);
+    dpadCross.style.transform =
+      `perspective(400px) rotateX(${-y * 12}deg) rotateY(${x * 12}deg)`;
+  }
+
+  // ---------------- A / B / Start / Select ----------------
+  // Pointer events + pointer capture: multitouch-safe, no stuck buttons.
+  document.querySelectorAll('[data-key]').forEach((btn) => {
+    const key = btn.dataset.key;
+    const up = () => setButton(key, false);
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+      setButton(key, true);
+    });
+    btn.addEventListener('pointerup', up);
+    btn.addEventListener('pointercancel', up);
+    btn.addEventListener('lostpointercapture', up);
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  });
+
+  // ---------------- D-pad (one surface, slide between directions, diagonals) ----------------
+  let dpadPointer = null;
+
+  function dpadFromPoint(clientX, clientY) {
+    const r = dpad.getBoundingClientRect();
+    const dx = clientX - (r.left + r.width / 2);
+    const dy = clientY - (r.top + r.height / 2);
+    const dead = r.width * 0.08;
+    let up = false, down = false, left = false, right = false;
+    if (Math.hypot(dx, dy) > dead) {
+      // 8 sectors of 45°
+      const sector = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)); // -4..4
+      right = [-1, 0, 1].includes(sector);
+      down = [1, 2, 3].includes(sector);
+      left = [3, 4, -4, -3].includes(sector);
+      up = [-3, -2, -1].includes(sector);
+    }
+    setButton('UP', up);
+    setButton('DOWN', down);
+    setButton('LEFT', left);
+    setButton('RIGHT', right);
+  }
+
+  function dpadRelease() {
+    dpadPointer = null;
+    ['UP', 'DOWN', 'LEFT', 'RIGHT'].forEach((k) => setButton(k, false));
+  }
+
+  dpad.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    dpadPointer = e.pointerId;
+    try { dpad.setPointerCapture(e.pointerId); } catch (_) {}
+    dpadFromPoint(e.clientX, e.clientY);
+  });
+  dpad.addEventListener('pointermove', (e) => {
+    if (e.pointerId === dpadPointer) dpadFromPoint(e.clientX, e.clientY);
+  });
+  dpad.addEventListener('pointerup', dpadRelease);
+  dpad.addEventListener('pointercancel', dpadRelease);
+  dpad.addEventListener('lostpointercapture', dpadRelease);
+
+  // ---------------- Keyboard ----------------
+  const keyMap = {
+    ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT',
+    KeyW: 'UP', KeyS: 'DOWN', KeyA: 'LEFT', KeyD: 'RIGHT',
+    KeyZ: 'A', KeyX: 'B',
+    Enter: 'START',
+    ShiftRight: 'SELECT', ShiftLeft: 'SELECT', Backspace: 'SELECT'
+  };
+
+  function emulatorVisible() { return !gameboy.classList.contains('hidden'); }
+
+  document.addEventListener('keydown', (e) => {
+    const btn = keyMap[e.code];
+    if (btn && emulatorVisible()) { e.preventDefault(); setButton(btn, true); }
+  });
+  document.addEventListener('keyup', (e) => {
+    const btn = keyMap[e.code];
+    if (btn && emulatorVisible()) { e.preventDefault(); setButton(btn, false); }
+  });
+
+  // Never leave a button stuck when the tab loses focus
+  window.addEventListener('blur', releaseAll);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) releaseAll();
+  });
+
+  // ---------------- Intro screen / mobile detection ----------------
+  function isMobile() {
+    const ua = navigator.userAgent || '';
+    return /android|iphone|ipad|ipod|blackberry|windows phone|mobi/i.test(ua) ||
+      (navigator.maxTouchPoints > 1 && /Macintosh/.test(ua)); // iPadOS
+  }
+
+  function showEmulator() {
+    introScreen.classList.add('hidden');
+    gameboy.classList.remove('hidden');
+  }
+
   if (isMobile() || window.innerWidth <= 768) {
     showEmulator();
   } else {
-    showIntroScreen();
+    continueButton.hidden = false;
+    continueButton.addEventListener('click', showEmulator);
+    // Switch automatically if the window is narrowed, but never kick the
+    // user back to the intro once they're in.
+    window.addEventListener('resize', () => {
+      if (window.innerWidth <= 768) showEmulator();
+    });
   }
-});
-// --- End Mobile Detection and Intro Screen Logic ---
 
-
-// Handle button press
-window.press = function(key) {
-  inputState[key] = true;
-  updateInputs();
-};
-
-// Handle button release
-window.release = function(key) {
-  inputState[key] = false;
-  updateInputs();
-};
-
-// Update emulator inputs
-function updateInputs() {
-  if (!wasmboyInstance) return;
-  const gameboyInputs = {
-    UP: inputState.ArrowUp,
-    DOWN: inputState.ArrowDown,
-    LEFT: inputState.ArrowLeft,
-    RIGHT: inputState.ArrowRight,
-    A: inputState.KeyZ,
-    B: inputState.KeyX,
-    START: inputState.Enter,
-    SELECT: inputState.ShiftRight
-  };
-  wasmboyInstance.setJoypadState(gameboyInputs);
-}
-
-// Keyboard support
-document.addEventListener('keydown', (e) => {
-  // Only process keyboard input if the emulator is visible
-  if (gameboyContainer.style.display === 'flex' && keyMap[e.code]) {
-    e.preventDefault();
-    press(e.code);
+  // ---------------- Screen messages / LED ----------------
+  function showMessage(title, sub, isError) {
+    screenMsg.innerHTML = `<strong>${title}</strong>${sub ? `<small>${sub}</small>` : ''}`;
+    screenMsg.classList.toggle('error', !!isError);
+    screenMsg.classList.remove('hidden');
   }
-});
+  function hideMessage() { screenMsg.classList.add('hidden'); }
+  function setPower(on) { powerLed.classList.toggle('on', on); }
 
-document.addEventListener('keyup', (e) => {
-  // Only process keyboard input if the emulator is visible
-  if (gameboyContainer.style.display === 'flex' && keyMap[e.code]) {
-    e.preventDefault();
-    release(e.code);
+  // Tap the screen to load a ROM until one is running
+  screenMsg.addEventListener('click', () => romLoader.click());
+
+  // Mobile browsers only allow audio after a user gesture
+  document.addEventListener('pointerdown', () => {
+    if (WB && configured && WB.resumeAudioContext) {
+      try { WB.resumeAudioContext(); } catch (_) {}
+    }
+  });
+
+  // ---------------- Emulator setup + ROM loading ----------------
+  async function ensureConfigured() {
+    if (configured) return;
+    if (!WB) throw new Error('Emulator library failed to load (check your connection).');
+    await WB.config({
+      headless: false,
+      isAudioEnabled: true,
+      useGbcWhenOptional: true,
+      gameboyFrameRate: 60
+    }, canvas);
+    // We drive input ourselves, so turn off WasmBoy's built-in keyboard handler
+    if (typeof WB.disableDefaultJoypad === 'function') WB.disableDefaultJoypad();
+    configured = true;
   }
-});
 
-// Load and start ROM
-romLoader.addEventListener('change', async (event) => {
-  const file = event.target.files[0];
-  if (!file) return;
+  romLoader.addEventListener('change', async (event) => {
+    const file = event.target.files[0];
+    event.target.value = ''; // allow re-selecting the same file later
+    if (!file) return;
 
-  const reader = new FileReader();
-  reader.onload = async (e) => {
-    const romData = new Uint8Array(e.target.result);
+    showMessage('LOADING…', file.name);
     try {
-      if (!wasmboyInstance) {
-        // Initialize WasmBoy if it hasn't been already
-        // This is important for subsequent ROM loads
-        await WasmBoy.init({
-            headless: false,
-            canvas: canvas // Pass the canvas element here
-        });
-        wasmboyInstance = WasmBoy;
-      }
+      await ensureConfigured();
+      if (romLoaded) { try { await WB.pause(); } catch (_) {} }
 
-      await wasmboyInstance.loadROM(romData);
-      wasmboyInstance.play(); // Start emulation after loading
-      console.log('ROM loaded and running!');
+      const romData = new Uint8Array(await file.arrayBuffer());
+      await WB.loadROM(romData);
+      await WB.play();
+
+      romLoaded = true;
+      hideMessage();
+      setPower(true);
+      sendJoypad();
     } catch (error) {
       console.error('Error loading ROM:', error);
-      alert('Failed to load ROM. Please ensure it’s a valid .GB or .GBC file. Error: ' + error.message);
+      romLoaded = false;
+      setPower(false);
+      showMessage('LOAD ERROR', (error && error.message) || 'Use a valid .gb / .gbc file', true);
     }
-  };
-  reader.readAsArrayBuffer(file);
-});
-
-// Prevent default touch behaviors on buttons
-document.addEventListener('touchstart', (e) => {
-  if (e.target.tagName === 'BUTTON') {
-    e.preventDefault();
-  }
-}, { passive: false });
-
-// Initial WasmBoy setup: Call init() once
-// This ensures WasmBoy is ready even before a ROM is loaded,
-// and correctly sets up the canvas for rendering.
-WasmBoy.init({
-    headless: false,
-    canvas: canvas
-}).then(instance => {
-    wasmboyInstance = instance;
-    console.log('WasmBoy initialized successfully!');
-}).catch(error => {
-    console.error('Error initializing WasmBoy:', error);
-    alert('Failed to initialize emulator. Please try again.');
-});
+  });
+})();
