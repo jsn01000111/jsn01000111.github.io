@@ -31,6 +31,7 @@
       --feature-text: #0b1b33;
       --feature-dark: #0b1b33;
       --feature-light: #bfdbfe;
+      --on-accent: #ffffff;
     }
     [data-theme="dark"] {
       --bg: #0d0f14;
@@ -45,6 +46,7 @@
       --feature-text: #0b1b33;
       --feature-dark: #0b1b33;
       --feature-light: #93c5fd;
+      --on-accent: #0b1b33;
     }
 
     * { box-sizing: border-box; }
@@ -120,6 +122,18 @@
     .tile b { font-family: 'Space Grotesk', sans-serif; font-size: 20px; display: block; }
     .tile span.desc { color: var(--muted); font-size: 14px; }
 
+    .app {
+      position: relative; isolation: isolate; border: 0; color: #fff;
+      background-size: cover; background-position: center; background-color: #05071a;
+    }
+    .app::before {
+      content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
+      background: linear-gradient(to top, rgba(5,7,20,.96) 0%, rgba(5,7,20,.86) 60%, rgba(5,7,20,.55) 100%);
+    }
+    .app .label, .app .desc { color: #dfe3ee; }
+    .app b, .app .desc { text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+    a.app:hover { color: #fff; }
+
     .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
     .chips a { text-decoration: none; color: var(--text); background: var(--chip); padding: 10px 14px; border-radius: 999px; font-size: 14px; }
     .chips a:hover { color: var(--text); outline: 1px solid var(--muted); }
@@ -166,17 +180,17 @@
 
       <a class="card tile" href="/HTML2GFM/"><span class="label">Tool</span><span><b>HTML → Markdown</b><span class="desc">Convert HTML to GFM.</span></span></a>
       <a class="card tile" href="/code-editor/"><span class="label">Editor</span><span><b>Code Editor</b><span class="desc">Live HTML, CSS and JS.</span></span></a>
+
       <a class="card tile" href="/color-picker/"><span class="label">Tool</span><span><b>Color Picker</b><span class="desc">Colors from an image.</span></span></a>
-      <a class="card tile" href="/Snake-Ready/game.js"><span class="label">Game</span><span><b>Snake</b><span class="desc">Play on any page.</span></span></a>
+      <a class="card tile app" href="https://play.google.com/store/apps/details?id=com.jggame.snakereadybossbattle" target="_blank" rel="noopener" style="background-image: url('/images/snake-ready.jpg')"><span class="label">Game · Google Play</span><span><b>Snake Ready</b><span class="desc">Snake with boss battles. ↗</span></span></a>
       <a class="card tile" href="/js-console/"><span class="label">Editor</span><span><b>JS Console</b><span class="desc">Run JavaScript.</span></span></a>
-      <a class="card tile" href="/Space-Invade/game.js"><span class="label">Game</span><span><b>Space Invade</b><span class="desc">Invaders on any page.</span></span></a>
+      <a class="card tile app" href="https://play.google.com/store/apps/details?id=com.spaceinvade.arcade" target="_blank" rel="noopener" style="background-image: url('/images/space-assault.jpg')"><span class="label">Game · Google Play</span><span><b>Space Assault</b><span class="desc">Retro arcade space shooter. ↗</span></span></a>
 
       <section class="card wide">
         <span class="label">Blog tools</span>
         <div class="chips">
           <a href="/jgvia-blog/blogger-edit/">Blogger XML Editor</a>
           <a href="/jgvia-blog/post-editor/">Post Editor</a>
-          <a href="/jgvia-blog/blogger-svg/">SVG Icons</a>
           <a href="/jgvia-blog/code-runner-tool/">Code Runner</a>
         </div>
       </section>
