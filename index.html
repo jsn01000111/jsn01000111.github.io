@@ -123,15 +123,15 @@
     .tile span.desc { color: var(--muted); font-size: 14px; }
 
     .app {
-      position: relative; isolation: isolate; border: 0; color: #fff;
+      border: 0; padding: 0; overflow: hidden; color: #fff; justify-content: flex-end;
       background-size: cover; background-position: center; background-color: #05071a;
     }
-    .app::before {
-      content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit;
-      background: linear-gradient(to top, rgba(5,7,20,.96) 0%, rgba(5,7,20,.86) 60%, rgba(5,7,20,.55) 100%);
+    .app-bar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px;
+      background: rgba(5,7,20,.88); padding: 12px 18px;
     }
-    .app .label, .app .desc { color: #dfe3ee; }
-    .app b, .app .desc { text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+    .app-bar b { font-size: 17px; }
+    .app-bar span { font-size: 13px; color: #dfe3ee; white-space: nowrap; }
     a.app:hover { color: #fff; }
 
     .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
@@ -182,9 +182,9 @@
       <a class="card tile" href="/code-editor/"><span class="label">Editor</span><span><b>Code Editor</b><span class="desc">Live HTML, CSS and JS.</span></span></a>
 
       <a class="card tile" href="/color-picker/"><span class="label">Tool</span><span><b>Color Picker</b><span class="desc">Colors from an image.</span></span></a>
-      <a class="card tile app" href="https://play.google.com/store/apps/details?id=com.jggame.snakereadybossbattle" target="_blank" rel="noopener" style="background-image: url('/images/snake-ready.jpg')"><span class="label">Game · Google Play</span><span><b>Snake Ready</b><span class="desc">Snake with boss battles. ↗</span></span></a>
+      <a class="card tile app" href="https://play.google.com/store/apps/details?id=com.jggame.snakereadybossbattle" target="_blank" rel="noopener" style="background-image: url('/images/snake-ready.jpg')"><span class="app-bar"><b>Snake Ready</b><span>Google Play ↗</span></span></a>
       <a class="card tile" href="/js-console/"><span class="label">Editor</span><span><b>JS Console</b><span class="desc">Run JavaScript.</span></span></a>
-      <a class="card tile app" href="https://play.google.com/store/apps/details?id=com.spaceinvade.arcade" target="_blank" rel="noopener" style="background-image: url('/images/space-assault.jpg')"><span class="label">Game · Google Play</span><span><b>Space Assault</b><span class="desc">Retro arcade space shooter. ↗</span></span></a>
+      <a class="card tile app" href="https://play.google.com/store/apps/details?id=com.spaceinvade.arcade" target="_blank" rel="noopener" style="background-image: url('/images/space-assault.jpg')"><span class="app-bar"><b>Space Assault</b><span>Google Play ↗</span></span></a>
 
       <section class="card wide">
         <span class="label">Blog tools</span>
