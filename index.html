@@ -10,8 +10,8 @@
     (function () {
       var saved = null;
       try { saved = localStorage.getItem('theme'); } catch (e) {}
-      var dark = saved ? saved === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches;
-      document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+      // Light is the default; dark only if the visitor switched to it before.
+      document.documentElement.setAttribute('data-theme', saved === 'dark' ? 'dark' : 'light');
     })();
   </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -48,7 +48,8 @@
     }
 
     * { box-sizing: border-box; }
-    html { color-scheme: light dark; }
+    html { color-scheme: light; }
+    [data-theme="dark"] { color-scheme: dark; }
     body {
       margin: 0;
       background: var(--bg);
@@ -149,7 +150,7 @@
 
     <main class="grid">
       <section class="card wide tall intro">
-        <small>Hi, I'm Jason G.</small>
+        <small>Hi, I'm jsn01000111</small>
         <h1 id="hello" title="Click me">Hello<br><span>World.</span></h1>
         <p>I make small web tools, code editors and browser games. Pick a tile and try one.</p>
       </section>
