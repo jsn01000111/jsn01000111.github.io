@@ -37,8 +37,11 @@
   Object.keys(joypad).forEach((k) => { holders[k] = new Set(); });
 
   // Quick taps can be shorter than one emulator frame (~16 ms), so the game
-  // never sees them. Every press is kept down for at least this long.
-  const MIN_HOLD_MS = 90;
+  // might miss them. A press is kept for at least ~2 frames — short enough
+  // that you can't feel it, long enough that the game always sees it.
+  const FRAME_MS = 17;
+  const MIN_HOLD_MS = 34;
+  const HAPTICS = true; // set to false to turn off the tiny vibration
 
   function sendJoypad() {
     if (!romLoaded || !WB) return;
@@ -48,34 +51,49 @@
   function applyButton(name, down) {
     if (joypad[name] === down) return;
     joypad[name] = down;
-    if (down && navigator.vibrate) navigator.vibrate(10);
+    sendJoypad(); // tell the game FIRST, then do the visual / haptic extras
     const el = document.querySelector(`[data-key="${name}"]`);
     if (el) el.classList.toggle('pressed', down);
     if (['UP', 'DOWN', 'LEFT', 'RIGHT'].includes(name)) updateDpadTilt();
-    sendJoypad();
+    if (down && HAPTICS && navigator.vibrate) navigator.vibrate(6);
+  }
+
+  function press(name) {
+    pressedAt[name] = performance.now();
+    applyButton(name, true);
+  }
+
+  function scheduleRelease(name) {
+    const wait = MIN_HOLD_MS - (performance.now() - pressedAt[name]);
+    if (wait <= 0) { applyButton(name, false); return; }
+    releaseTimers[name] = setTimeout(() => {
+      releaseTimers[name] = null;
+      if (!holders[name].size) applyButton(name, false);
+    }, wait);
   }
 
   function hold(name, src) {
     holders[name].add(src);
-    clearTimeout(releaseTimers[name]);
-    if (!joypad[name]) {
-      pressedAt[name] = performance.now();
-      applyButton(name, true);
+    if (releaseTimers[name]) {
+      // Fast double-tap: the previous tap is still being held for the game.
+      // Release it now, then press again one frame later, so the game sees
+      // two separate presses instead of one long one.
+      clearTimeout(releaseTimers[name]);
+      applyButton(name, false);
+      releaseTimers[name] = setTimeout(() => {
+        releaseTimers[name] = null;
+        press(name);
+        if (!holders[name].size) scheduleRelease(name);
+      }, FRAME_MS);
+      return;
     }
+    if (!joypad[name]) press(name);
   }
 
   function unhold(name, src) {
     holders[name].delete(src);
-    if (holders[name].size || !joypad[name]) return;
-    const wait = MIN_HOLD_MS - (performance.now() - pressedAt[name]);
-    clearTimeout(releaseTimers[name]);
-    if (wait > 0) {
-      releaseTimers[name] = setTimeout(() => {
-        if (!holders[name].size) applyButton(name, false);
-      }, wait);
-    } else {
-      applyButton(name, false);
-    }
+    if (holders[name].size || releaseTimers[name] || !joypad[name]) return;
+    scheduleRelease(name);
   }
 
   // Hold exactly the buttons in `wanted` for this source; release the rest.
@@ -87,6 +105,7 @@
     Object.keys(joypad).forEach((k) => {
       holders[k].clear();
       clearTimeout(releaseTimers[k]);
+      releaseTimers[k] = null;
       applyButton(k, false);
     });
   }
@@ -123,10 +142,20 @@
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
+  // Button positions are measured once and cached (measuring on every
+  // finger move forces the browser to re-layout, which adds lag).
+  const geoCache = new Map();
   function centerOf(el) {
-    const r = el.getBoundingClientRect();
-    return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 };
+    let g = geoCache.get(el);
+    if (!g) {
+      const r = el.getBoundingClientRect();
+      g = { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 };
+      geoCache.set(el, g);
+    }
+    return g;
   }
+  ['resize', 'orientationchange', 'scroll'].forEach((ev) =>
+    window.addEventListener(ev, () => geoCache.clear(), { passive: true }));
 
   // ---------------- D-pad: one surface, slide between directions, diagonals ----------------
   const DIRS = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
@@ -197,6 +226,7 @@
   }
 
   function showEmulator() {
+    geoCache.clear();
     introScreen.classList.add('hidden');
     gameboy.classList.remove('hidden');
   }
@@ -239,8 +269,7 @@
     await WB.config({
       headless: false,
       isAudioEnabled: true,
-      useGbcWhenOptional: true,
-      gameboyFrameRate: 60
+      useGbcWhenOptional: true
     }, canvas);
     // We drive input ourselves, so turn off WasmBoy's built-in keyboard handler
     if (typeof WB.disableDefaultJoypad === 'function') WB.disableDefaultJoypad();
