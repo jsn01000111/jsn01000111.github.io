@@ -3,10 +3,6 @@
  * Copyright (c) 2026 JSN01000111
  * Licensed under the GNU GPL v3.0 or later. See README.md.
  */
-/*!
- * Web Boy
- * Copyright (c) 2026 Your Name
- */
 
 /* ============================================================
    Web Game Boy — classic handheld look
@@ -297,8 +293,9 @@ body {
 
 #dpad {
   position: relative;
-  width: calc(var(--u) * 32);
-  height: calc(var(--u) * 32);
+  width: calc(var(--u) * 34);
+  height: calc(var(--u) * 34);
+  margin-left: calc(var(--u) * -1);
   border-radius: 50%;
   /* recessed circle moulded into the shell */
   background: radial-gradient(circle, rgba(0,0,0,.10) 55%, rgba(0,0,0,.02) 70%, transparent 71%);
@@ -307,7 +304,8 @@ body {
 }
 .dpad-cross {
   position: absolute;
-  inset: calc(var(--u) * 2);
+  inset: calc(var(--u) * 2.5);
+  pointer-events: none;
   transition: transform 60ms ease-out;
   filter: drop-shadow(0 calc(var(--u) * .9) calc(var(--u) * .5) rgba(0,0,0,.45));
 }
@@ -350,7 +348,18 @@ body {
   box-shadow: inset 0 calc(var(--u) * .4) calc(var(--u) * .8) rgba(0,0,0,.15);
   transform: rotate(-25deg) translateY(calc(var(--u) * -1.5));
   margin-right: calc(var(--u) * -1);
+  position: relative;
+  touch-action: none;
+  cursor: pointer;
 }
+/* invisible extra touch area around the A/B pad */
+.ab::before {
+  content: '';
+  position: absolute;
+  inset: calc(var(--u) * -7) calc(var(--u) * -5);
+  border-radius: calc(var(--u) * 20);
+}
+.ab-item { pointer-events: none; }   /* the pad itself handles every touch */
 .ab-item { position: relative; display: flex; flex-direction: column; align-items: center; }
 .ab-item .btn-label {
   position: absolute;
@@ -391,8 +400,8 @@ body {
 .menu-buttons {
   display: flex;
   justify-content: center;
-  gap: calc(var(--u) * 3);
-  margin-top: calc(var(--u) * 10);
+  gap: 0;
+  margin-top: calc(var(--u) * 7);
   margin-right: calc(var(--u) * 8);
 }
 .pill-item {
@@ -401,12 +410,17 @@ body {
   align-items: center;
   gap: calc(var(--u) * 1.4);
   transform: rotate(-25deg);
+  /* padding = bigger invisible touch area (label counts too) */
+  padding: calc(var(--u) * 2.5) calc(var(--u) * 1.5);
+  touch-action: none;
+  cursor: pointer;
 }
+.pill-item > * { pointer-events: none; }
 .pill-item .btn-label { font-size: calc(var(--u) * 2.4); }
 
 .btn-pill {
-  width: calc(var(--u) * 12);
-  height: calc(var(--u) * 3.4);
+  width: calc(var(--u) * 14);
+  height: calc(var(--u) * 4.2);
   border: none;
   padding: 0;
   cursor: pointer;
