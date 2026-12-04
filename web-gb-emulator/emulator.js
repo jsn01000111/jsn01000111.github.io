@@ -3,11 +3,6 @@
  * Copyright (c) 2026 JSN01000111
  * Licensed under the GNU GPL v3.0 or later. See README.md.
  */
-/*!
- * Web Boy
- * Copyright (c) 2026 Your Name
- * Emulation powered by WasmBoy (GPL-3.0) — see README.md
- */
 
 (() => {
   'use strict';
@@ -34,23 +29,66 @@
     A: false, B: false, START: false, SELECT: false
   };
 
+  // A button stays down while ANY source holds it (a finger, a key...).
+  // This stops one finger lifting from cancelling another finger's press.
+  const holders = {};
+  const pressedAt = {};
+  const releaseTimers = {};
+  Object.keys(joypad).forEach((k) => { holders[k] = new Set(); });
+
+  // Quick taps can be shorter than one emulator frame (~16 ms), so the game
+  // never sees them. Every press is kept down for at least this long.
+  const MIN_HOLD_MS = 90;
+
   function sendJoypad() {
     if (!romLoaded || !WB) return;
     try { WB.setJoypadState({ ...joypad }); } catch (e) { /* ignore */ }
   }
 
-  function setButton(name, down) {
+  function applyButton(name, down) {
     if (joypad[name] === down) return;
     joypad[name] = down;
-    if (down && navigator.vibrate) navigator.vibrate(8);
+    if (down && navigator.vibrate) navigator.vibrate(10);
     const el = document.querySelector(`[data-key="${name}"]`);
     if (el) el.classList.toggle('pressed', down);
     if (['UP', 'DOWN', 'LEFT', 'RIGHT'].includes(name)) updateDpadTilt();
     sendJoypad();
   }
 
+  function hold(name, src) {
+    holders[name].add(src);
+    clearTimeout(releaseTimers[name]);
+    if (!joypad[name]) {
+      pressedAt[name] = performance.now();
+      applyButton(name, true);
+    }
+  }
+
+  function unhold(name, src) {
+    holders[name].delete(src);
+    if (holders[name].size || !joypad[name]) return;
+    const wait = MIN_HOLD_MS - (performance.now() - pressedAt[name]);
+    clearTimeout(releaseTimers[name]);
+    if (wait > 0) {
+      releaseTimers[name] = setTimeout(() => {
+        if (!holders[name].size) applyButton(name, false);
+      }, wait);
+    } else {
+      applyButton(name, false);
+    }
+  }
+
+  // Hold exactly the buttons in `wanted` for this source; release the rest.
+  function setHeld(src, names, wanted) {
+    names.forEach((n) => (wanted.includes(n) ? hold(n, src) : unhold(n, src)));
+  }
+
   function releaseAll() {
-    Object.keys(joypad).forEach((k) => setButton(k, false));
+    Object.keys(joypad).forEach((k) => {
+      holders[k].clear();
+      clearTimeout(releaseTimers[k]);
+      applyButton(k, false);
+    });
   }
 
   // Tilt the cross toward the pressed direction(s)
@@ -61,62 +99,69 @@
       `perspective(400px) rotateX(${-y * 12}deg) rotateY(${x * 12}deg)`;
   }
 
-  // ---------------- A / B / Start / Select ----------------
-  // Pointer events + pointer capture: multitouch-safe, no stuck buttons.
-  document.querySelectorAll('[data-key]').forEach((btn) => {
-    const key = btn.dataset.key;
-    const up = () => setButton(key, false);
-    btn.addEventListener('pointerdown', (e) => {
+  // Generic touch zone: tracks each finger separately, follows it as it
+  // slides, and asks `pick(x, y)` which buttons that finger is on.
+  function touchZone(el, names, pick) {
+    const active = new Set();
+    const end = (e) => {
+      if (!active.has(e.pointerId)) return;
+      active.delete(e.pointerId);
+      setHeld('p' + e.pointerId, names, []);
+    };
+    el.addEventListener('pointerdown', (e) => {
       e.preventDefault();
-      try { btn.setPointerCapture(e.pointerId); } catch (_) {}
-      setButton(key, true);
+      active.add(e.pointerId);
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      setHeld('p' + e.pointerId, names, pick(e.clientX, e.clientY));
     });
-    btn.addEventListener('pointerup', up);
-    btn.addEventListener('pointercancel', up);
-    btn.addEventListener('lostpointercapture', up);
-    btn.addEventListener('contextmenu', (e) => e.preventDefault());
-  });
-
-  // ---------------- D-pad (one surface, slide between directions, diagonals) ----------------
-  let dpadPointer = null;
-
-  function dpadFromPoint(clientX, clientY) {
-    const r = dpad.getBoundingClientRect();
-    const dx = clientX - (r.left + r.width / 2);
-    const dy = clientY - (r.top + r.height / 2);
-    const dead = r.width * 0.08;
-    let up = false, down = false, left = false, right = false;
-    if (Math.hypot(dx, dy) > dead) {
-      // 8 sectors of 45°
-      const sector = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)); // -4..4
-      right = [-1, 0, 1].includes(sector);
-      down = [1, 2, 3].includes(sector);
-      left = [3, 4, -4, -3].includes(sector);
-      up = [-3, -2, -1].includes(sector);
-    }
-    setButton('UP', up);
-    setButton('DOWN', down);
-    setButton('LEFT', left);
-    setButton('RIGHT', right);
+    el.addEventListener('pointermove', (e) => {
+      if (active.has(e.pointerId)) setHeld('p' + e.pointerId, names, pick(e.clientX, e.clientY));
+    });
+    el.addEventListener('pointerup', end);
+    el.addEventListener('pointercancel', end);
+    el.addEventListener('lostpointercapture', end);
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
-  function dpadRelease() {
-    dpadPointer = null;
-    ['UP', 'DOWN', 'LEFT', 'RIGHT'].forEach((k) => setButton(k, false));
+  function centerOf(el) {
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2, r: r.width / 2 };
   }
 
-  dpad.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    dpadPointer = e.pointerId;
-    try { dpad.setPointerCapture(e.pointerId); } catch (_) {}
-    dpadFromPoint(e.clientX, e.clientY);
+  // ---------------- D-pad: one surface, slide between directions, diagonals ----------------
+  const DIRS = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
+  touchZone(dpad, DIRS, (x, y) => {
+    const c = centerOf(dpad);
+    const dx = x - c.x, dy = y - c.y;
+    if (Math.hypot(dx, dy) < c.r * 0.12) return []; // tiny dead zone in the middle
+    const sector = Math.round(Math.atan2(dy, dx) / (Math.PI / 4)); // -4..4, 45° each
+    const out = [];
+    if ([-1, 0, 1].includes(sector)) out.push('RIGHT');
+    if ([1, 2, 3].includes(sector)) out.push('DOWN');
+    if ([3, 4, -4, -3].includes(sector)) out.push('LEFT');
+    if ([-3, -2, -1].includes(sector)) out.push('UP');
+    return out;
   });
-  dpad.addEventListener('pointermove', (e) => {
-    if (e.pointerId === dpadPointer) dpadFromPoint(e.clientX, e.clientY);
+
+  // ---------------- A / B: the whole slanted pad is touchable ----------------
+  // Touching anywhere on the pad presses the nearest button. Touching the gap
+  // between them presses both (A+B), and you can roll your thumb across.
+  const abPad = document.querySelector('.ab');
+  const btnA = document.querySelector('[data-key="A"]');
+  const btnB = document.querySelector('[data-key="B"]');
+  touchZone(abPad, ['A', 'B'], (x, y) => {
+    const a = centerOf(btnA), b = centerOf(btnB);
+    const dA = Math.hypot(x - a.x, y - a.y);
+    const dB = Math.hypot(x - b.x, y - b.y);
+    if (Math.abs(dA - dB) < a.r * 0.3) return ['A', 'B'];
+    return [dA < dB ? 'A' : 'B'];
   });
-  dpad.addEventListener('pointerup', dpadRelease);
-  dpad.addEventListener('pointercancel', dpadRelease);
-  dpad.addEventListener('lostpointercapture', dpadRelease);
+
+  // ---------------- Start / Select: label + surrounding area count too ----------------
+  document.querySelectorAll('.pill-item').forEach((item) => {
+    const key = item.querySelector('[data-key]').dataset.key;
+    touchZone(item, [key], () => [key]);
+  });
 
   // ---------------- Keyboard ----------------
   const keyMap = {
@@ -131,11 +176,11 @@
 
   document.addEventListener('keydown', (e) => {
     const btn = keyMap[e.code];
-    if (btn && emulatorVisible()) { e.preventDefault(); setButton(btn, true); }
+    if (btn && emulatorVisible()) { e.preventDefault(); hold(btn, 'k' + e.code); }
   });
   document.addEventListener('keyup', (e) => {
     const btn = keyMap[e.code];
-    if (btn && emulatorVisible()) { e.preventDefault(); setButton(btn, false); }
+    if (btn && emulatorVisible()) { e.preventDefault(); unhold(btn, 'k' + e.code); }
   });
 
   // Never leave a button stuck when the tab loses focus
