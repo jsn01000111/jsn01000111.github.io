@@ -227,8 +227,13 @@
   function emulatorVisible() { return !gameboy.classList.contains('hidden'); }
 
   document.addEventListener('keydown', (e) => {
+    if (!emulatorVisible()) return;
     const btn = keyMap[e.code];
-    if (btn && emulatorVisible()) { e.preventDefault(); hold(btn, 'k' + e.code); }
+    if (btn) { e.preventDefault(); hold(btn, 'k' + e.code); return; }
+    if (e.repeat) return;
+    if (e.code === 'Digit1') { e.preventDefault(); saveState(); }
+    else if (e.code === 'Digit2') { e.preventDefault(); loadState(); }
+    else if (e.code === 'KeyF') { e.preventDefault(); toggleFullscreen(); }
   });
   document.addEventListener('keyup', (e) => {
     const btn = keyMap[e.code];
@@ -252,6 +257,8 @@
     geoCache.clear();
     introScreen.classList.add('hidden');
     gameboy.classList.remove('hidden');
+    document.body.classList.add('playing');
+    setTimeout(maybeShowIosHint, 0);   // runs after the rest of the setup
   }
 
   if (isMobile() || window.innerWidth <= 768) {
@@ -278,12 +285,238 @@
   // Tap the screen to load a ROM until one is running
   screenMsg.addEventListener('click', () => romLoader.click());
 
+  // Small message at the bottom of the game screen
+  const toastEl = document.getElementById('toast');
+  let toastTimer = null;
+  function toast(text, ms = 1400) {
+    toastEl.textContent = text;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
+  }
+
   // Mobile browsers only allow audio after a user gesture
-  document.addEventListener('pointerdown', () => {
+  function unlockAudio() {
     if (WB && configured && WB.resumeAudioContext) {
       try { WB.resumeAudioContext(); } catch (_) {}
     }
+  }
+  ['pointerdown', 'pointerup', 'touchend', 'keydown'].forEach((ev) =>
+    document.addEventListener(ev, unlockAudio, { passive: true }));
+
+  // ---------------- Full screen (hides address bar + phone nav buttons) ----------------
+  const fsBtn = document.getElementById('fs-btn');
+  const iosHint = document.getElementById('ios-hint');
+  const rootEl = document.documentElement;
+
+  const isIOS = /iphone|ipod|ipad/i.test(navigator.userAgent) ||
+    (navigator.maxTouchPoints > 1 && /Macintosh/.test(navigator.userAgent));
+  const isStandalone = () =>
+    window.matchMedia('(display-mode: fullscreen)').matches ||
+    window.matchMedia('(display-mode: standalone)').matches ||
+    navigator.standalone === true;
+  const canFullscreen = () =>
+    !!(rootEl.requestFullscreen || rootEl.webkitRequestFullscreen);
+  const isFullscreen = () =>
+    !!(document.fullscreenElement || document.webkitFullscreenElement);
+
+  async function enterFullscreen() {
+    try {
+      if (rootEl.requestFullscreen) await rootEl.requestFullscreen({ navigationUI: 'hide' });
+      else if (rootEl.webkitRequestFullscreen) rootEl.webkitRequestFullscreen();
+    } catch (_) { /* browser said no — nothing to do */ }
+  }
+  function exitFullscreen() {
+    try {
+      if (document.exitFullscreen) document.exitFullscreen();
+      else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+    } catch (_) {}
+  }
+  function toggleFullscreen() {
+    if (!canFullscreen()) { showIosHint(true); return; }
+    if (isFullscreen()) {
+      autoFs = false;            // player chose to leave full screen: stop auto mode
+      exitFullscreen();
+    } else {
+      autoFs = true;
+      enterFullscreen();
+    }
+  }
+  fsBtn.addEventListener('click', toggleFullscreen);
+  if (isStandalone()) fsBtn.hidden = true;   // installed app is already full screen
+
+  // Go full screen automatically on tap (browsers only allow it right after a
+  // tap). Android drops out of full screen when the ROM file picker opens, so
+  // we re-enter on the next tap. Turn it off with the full-screen button.
+  let autoFs = isMobile() && !isStandalone();
+  function autoFullscreen(e) {
+    if (!autoFs || !canFullscreen() || isFullscreen()) return;
+    // Not on the top bar: switching to full screen resizes the page mid-tap,
+    // which made SAVE / LOAD / OFF-ON taps miss their button.
+    if (e && e.target && e.target.closest && e.target.closest('.top-bar')) return;
+    enterFullscreen();
+  }
+  gameboy.addEventListener('pointerup', autoFullscreen, true);
+  gameboy.addEventListener('touchend', autoFullscreen, { capture: true, passive: true });
+
+  // Layout changes size when entering/leaving full screen
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach((ev) =>
+    document.addEventListener(ev, () => geoCache.clear()));
+
+  // iPhone Safari can't hide its bars from a web page; "Add to Home Screen" can.
+  function showIosHint(force) {
+    if (!isIOS || isStandalone()) return;
+    if (!force) {
+      try { if (localStorage.getItem('webboy-ios-hint')) return; } catch (_) {}
+    }
+    iosHint.hidden = false;
+  }
+  function maybeShowIosHint() { if (!canFullscreen()) showIosHint(false); }
+  document.getElementById('ios-hint-close').addEventListener('click', () => {
+    iosHint.hidden = true;
+    try { localStorage.setItem('webboy-ios-hint', '1'); } catch (_) {}
   });
+
+  // ---------------- Save states ----------------
+  const saveBtn = document.getElementById('save-btn');
+  const loadBtn = document.getElementById('load-btn');
+  let stateBusy = false;
+
+  function updateStateButtons() {
+    saveBtn.disabled = loadBtn.disabled = !romLoaded || stateBusy;
+  }
+  updateStateButtons();
+
+  async function resumeGame() {
+    try { await WB.play(); } catch (_) {}
+    takeOverJoypad();
+    sendJoypad();
+  }
+
+  // Web Boy keeps its OWN copy of each save (one slot per game) in the
+  // browser's IndexedDB, instead of relying only on WasmBoy's storage.
+  let romKey = null;            // identifies the loaded game
+  const memorySlots = {};       // backup copy for this session (if storage is blocked)
+
+  function openDB() {
+    return new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) { reject(new Error('no IndexedDB')); return; }
+      const req = indexedDB.open('webboy', 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('states');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+  async function dbPut(key, value) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('states', 'readwrite');
+      tx.objectStore('states').put(value, key);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+  async function dbGet(key) {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const req = db.transaction('states', 'readonly').objectStore('states').get(key);
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  // A fingerprint of the ROM, so each game gets its own save slot
+  async function makeRomKey(bytes, file) {
+    try {
+      if (crypto && crypto.subtle) {
+        const hash = await crypto.subtle.digest('SHA-256', bytes);
+        return 'rom-' + Array.from(new Uint8Array(hash).slice(0, 12))
+          .map((b) => b.toString(16).padStart(2, '0')).join('');
+      }
+    } catch (_) {}
+    return 'rom-' + file.name + '-' + file.size;
+  }
+
+  const copyOf = (obj) => (typeof structuredClone === 'function' ? structuredClone(obj) : obj);
+  const shortErr = (e) => String((e && (e.message || e.name)) || e || 'unknown error').slice(0, 40);
+
+  async function saveState() {
+    if (!romLoaded) { toast('NO GAME'); return; }
+    if (stateBusy) return;
+    if (typeof WB.saveState !== 'function') { toast('NOT SUPPORTED'); return; }
+    stateBusy = true; updateStateButtons();
+    try {
+      const state = await WB.saveState();          // WasmBoy pauses the game while saving
+      if (!state || !state.wasmboyMemory) throw new Error('emulator returned no state');
+      const entry = { date: Date.now(), state };
+      memorySlots[romKey] = copyOf(entry);
+      try {
+        await dbPut(romKey, entry);
+        toast('STATE SAVED');
+      } catch (e) {
+        console.warn('Could not store save permanently:', e);
+        toast('SAVED (THIS SESSION ONLY)', 2500);
+      }
+    } catch (e) {
+      console.error('Save state failed:', e);
+      toast('SAVE FAILED: ' + shortErr(e), 4000);
+    } finally {
+      await resumeGame();
+      stateBusy = false; updateStateButtons();
+    }
+  }
+
+  async function findLatestState() {
+    // 1) Web Boy's own saved slot
+    try {
+      const entry = await dbGet(romKey);
+      if (entry && entry.state) return entry.state;
+    } catch (e) { console.warn('Reading saved slot failed:', e); }
+    // 2) copy kept in memory this session
+    if (memorySlots[romKey]) return copyOf(memorySlots[romKey]).state;
+    // 3) saves WasmBoy stored itself (e.g. from an older version of this page)
+    if (typeof WB.getSaveStates === 'function') {
+      try {
+        const states = (await WB.getSaveStates()) || [];
+        if (states.length) {
+          const manual = states.filter((st) => !st.isAuto);
+          return (manual.length ? manual : states)
+            .slice().sort((a, b) => (b.date || 0) - (a.date || 0))[0];
+        }
+      } catch (e) { console.warn('WasmBoy getSaveStates failed:', e); }
+    }
+    return null;
+  }
+
+  async function loadState() {
+    if (!romLoaded) { toast('NO GAME'); return; }
+    if (stateBusy) return;
+    if (typeof WB.loadState !== 'function') { toast('NOT SUPPORTED'); return; }
+    stateBusy = true; updateStateButtons();
+    try {
+      const state = await findLatestState();
+      if (!state) { toast('NO SAVE YET'); return; }
+      releaseAll();
+      await WB.loadState(state);
+      toast('STATE LOADED');
+    } catch (e) {
+      console.error('Load state failed:', e);
+      toast('LOAD FAILED: ' + shortErr(e), 4000);
+    } finally {
+      await resumeGame();
+      stateBusy = false; updateStateButtons();
+    }
+  }
+
+  saveBtn.addEventListener('click', saveState);
+  loadBtn.addEventListener('click', loadState);
+
+  // ---------------- Offline / installable app ----------------
+  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    });
+  }
 
   // ---------------- Emulator setup + ROM loading ----------------
   async function ensureConfigured() {
@@ -310,18 +543,21 @@
       if (romLoaded) { try { await WB.pause(); } catch (_) {} }
 
       const romData = new Uint8Array(await file.arrayBuffer());
+      romKey = await makeRomKey(romData, file);
       await WB.loadROM(romData);
       takeOverJoypad();
       await WB.play();
       takeOverJoypad();
 
       romLoaded = true;
+      updateStateButtons();
       hideMessage();
       setPower(true);
       sendJoypad();
     } catch (error) {
       console.error('Error loading ROM:', error);
       romLoaded = false;
+      updateStateButtons();
       setPower(false);
       showMessage('LOAD ERROR', (error && error.message) || 'Use a valid .gb / .gbc file', true);
     }
