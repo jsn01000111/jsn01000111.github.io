@@ -41,7 +41,7 @@
   // that you can't feel it, long enough that the game always sees it.
   const FRAME_MS = 17;
   const MIN_HOLD_MS = 34;
-  const HAPTICS = true; // set to false to turn off the tiny vibration
+  const HAPTICS = false; // set to false to turn off the tiny vibration
 
   function sendJoypad() {
     if (!romLoaded || !WB) return;
