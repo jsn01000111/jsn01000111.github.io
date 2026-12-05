@@ -1,0 +1,212 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Solo Seller Shop Flyer</title>
+<style>
+:root{--ink:#121212;--mute:#5d5d5d;--line:#e4e4e4;--soft:#f4f6f5;--g:#0b7a5a;--g2:#0e9a72;--y:#ffd43b;--sale:#c8102e}
+*{box-sizing:border-box}
+html{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0;background:#d9dcdb;font-family:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color:var(--ink)}
+
+/* small toolbar, top left (not printed, not in the image) */
+#bar{position:fixed;top:8px;left:8px;z-index:20;display:flex;gap:6px;align-items:center;background:rgba(255,255,255,.95);border:1px solid #cfcfcf;border-radius:999px;padding:4px;box-shadow:0 2px 8px rgba(0,0,0,.15)}
+#bar button{font:600 12px/1 system-ui,sans-serif;border:0;background:var(--ink);color:#fff;padding:8px 12px;border-radius:999px;cursor:pointer}
+#bar button.alt{background:#fff;color:var(--ink);border:1px solid #cfcfcf}
+#bar button:hover{opacity:.85}
+#bar span{font-size:11px;color:var(--mute);padding:0 8px 0 4px}
+#msg{position:fixed;left:8px;top:52px;z-index:20;background:var(--ink);color:#fff;font-size:12px;padding:7px 12px;border-radius:8px;display:none}
+
+#stage{padding:62px 12px 30px;display:flex;justify-content:center}
+#wrap{transform-origin:top left}
+#flyer{width:794px;height:1123px;background:#fff;position:relative;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.25)}
+
+/* header band */
+.top{background:var(--g);color:#fff;padding:36px 48px 104px;position:relative;overflow:hidden}
+.top:before{content:"";position:absolute;right:-90px;top:-110px;width:380px;height:380px;border-radius:50%;background:rgba(255,255,255,.08)}
+.top:after{content:"";position:absolute;right:120px;bottom:-150px;width:260px;height:260px;border-radius:50%;background:rgba(255,212,59,.18)}
+.kick{display:inline-block;background:var(--y);color:var(--ink);font-weight:800;font-size:13px;letter-spacing:.12em;padding:6px 12px;border-radius:6px;text-transform:uppercase}
+h1{font-size:48px;line-height:1.04;margin:14px 0 10px;max-width:470px;letter-spacing:-.02em;position:relative;z-index:2}
+.top p{margin:0;max-width:430px;font-size:17px;line-height:1.5;color:#e6f6f0;position:relative;z-index:2}
+
+/* phone mockup */
+.phone{position:absolute;right:52px;top:34px;width:222px;height:372px;background:#121212;border-radius:32px;padding:9px;box-shadow:0 18px 34px rgba(0,0,0,.35);z-index:3;transform:rotate(4deg)}
+.screen{background:#fff;color:var(--ink);border-radius:24px;height:100%;overflow:hidden;position:relative}
+.s-top{background:#121212;color:#fff;font-size:8px;text-align:center;padding:5px}
+.s-bar{display:flex;align-items:center;justify-content:space-between;padding:9px 10px 6px;font-weight:800;font-size:13px}
+.s-bar i{display:inline-block;width:18px;height:18px;border:2px solid var(--ink);border-radius:5px 5px 8px 8px}
+.s-chips{display:flex;gap:4px;padding:0 10px 8px;overflow:hidden}
+.s-chips b{font-size:8px;font-weight:600;border:1px solid var(--line);border-radius:99px;padding:3px 7px;white-space:nowrap}
+.s-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:0 10px}
+.s-card .im{height:78px;border-radius:5px;position:relative}
+.s-card .bd{position:absolute;left:4px;top:4px;font-size:7px;font-weight:700;color:#fff;border-radius:99px;padding:2px 6px}
+.s-card small{display:block;font-size:8px;margin-top:4px;line-height:1.2}
+.s-card strong{font-size:9px}
+.s-card .old{font-size:8px;color:#888;text-decoration:line-through;margin-left:3px;font-weight:400}
+
+/* body */
+.body{margin-top:-72px;position:relative;z-index:4;padding:0 48px}
+.card{background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 22px rgba(0,0,0,.08)}
+.feat{padding:18px 24px 16px}
+.feat h2,.sec h2{font-size:15px;letter-spacing:.1em;text-transform:uppercase;color:var(--g);margin:0 0 14px}
+.fg{display:grid;grid-template-columns:repeat(4,1fr);gap:14px 14px}
+.f{display:flex;flex-direction:column;gap:6px}
+.ico{width:38px;height:38px;border-radius:10px;background:var(--soft);display:grid;place-items:center;font-size:19px}
+.f b{font-size:13.5px;line-height:1.2}
+.f span{font-size:11.5px;color:var(--mute);line-height:1.4}
+.extras{margin-top:16px;padding-top:12px;border-top:1px dashed var(--line);font-size:12px;color:var(--mute)}
+.extras b{color:var(--ink)}
+
+.row2{display:grid;grid-template-columns:1.05fr .95fr;gap:20px;margin-top:16px}
+.sec{padding:16px 22px}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+.steps li{counter-increment:s;display:flex;gap:12px;align-items:flex-start;margin-bottom:9px;font-size:13px;line-height:1.4}
+.steps li:before{content:counter(s);flex:0 0 26px;height:26px;border-radius:50%;background:var(--g);color:#fff;font-weight:800;display:grid;place-items:center;font-size:13px}
+.steps b{display:block;font-size:14px}
+.steps span{color:var(--mute);font-size:12px}
+.inc{list-style:none;margin:0;padding:0;font-size:13px}
+.inc li{padding:5px 0 5px 24px;position:relative;border-bottom:1px solid var(--soft)}
+.inc li:last-child{border:0}
+.inc li:before{content:"\2713";position:absolute;left:0;color:var(--g);font-weight:800}
+
+/* footer cta */
+.cta{position:absolute;left:0;right:0;bottom:0;background:var(--ink);color:#fff;padding:16px 40px 26px;display:grid;grid-template-columns:1fr auto;gap:10px 24px;align-items:center}
+.tiers{display:flex;gap:12px}
+.tier{border:1.5px solid #3a3a3a;border-radius:12px;padding:9px 16px;min-width:158px}
+.tier small{display:block;font-size:10px;letter-spacing:.1em;text-transform:uppercase;color:#bdbdbd}
+.tier .amt{font-size:30px;font-weight:800;color:var(--y);line-height:1.1}
+.tier.alt{border-color:var(--y)}
+.launch{grid-column:1/2;font-size:12.5px;color:#e8e8e8}
+.launch b{background:var(--y);color:var(--ink);border-radius:6px;padding:2px 8px;margin-right:6px;font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+.contact{text-align:right;font-size:13px;line-height:1.45;grid-row:1/3;grid-column:2}
+.contact b{font-size:19px;display:block}
+.contact .ph{font-size:24px;font-weight:800;color:var(--y);margin-top:2px}
+[contenteditable]{outline:0;border-radius:4px;transition:background .15s}
+[contenteditable]:hover{background:rgba(255,255,255,.14)}
+[contenteditable]:focus{background:rgba(255,255,255,.22)}
+.note{position:absolute;left:48px;bottom:8px;font-size:9.5px;color:#8a8a8a}
+
+@page{size:A4;margin:0}
+@media print{
+  body{background:#fff}
+  #bar,#msg{display:none!important}
+  #stage{padding:0;display:block}
+  #wrap{transform:none!important;height:auto!important;width:auto!important}
+  #flyer{box-shadow:none;width:210mm;height:297mm}
+}
+</style></head><body>
+
+<div id="bar" aria-label="Flyer tools">
+  <button type="button" id="bPdf" title="Opens the print box. Choose 'Save as PDF'.">Print / PDF</button>
+  <button type="button" class="alt" id="bImg" title="Download the flyer as a PNG picture">Save image</button>
+  <span>Tip: click a price or the contact to edit</span>
+</div>
+<div id="msg"></div>
+
+<div id="stage"><div id="wrap">
+<div id="flyer">
+
+  <section class="top">
+    <span class="kick">Solo Seller Shop</span>
+    <h1>Open your own online shop on Blogger</h1>
+    <p>A clean, Shopify-style store with a cart, cash-on-delivery orders and a post generator. Runs on free Blogger hosting.</p>
+
+    <div class="phone" aria-hidden="true"><div class="screen">
+      <div class="s-top">Cash on delivery available</div>
+      <div class="s-bar"><span>Your Shop</span><i></i></div>
+      <div class="s-chips"><b>All</b><b>Clothes</b><b>Shoes</b><b>Bags</b></div>
+      <div class="s-grid">
+        <div class="s-card"><div class="im" style="background:linear-gradient(135deg,#4a7bd0,#27458a)"><span class="bd" style="background:var(--sale)">Sale</span></div><small>Denim Jacket<br><strong style="color:var(--sale)">$850</strong><span class="old">$1,200</span></small></div>
+        <div class="s-card"><div class="im" style="background:linear-gradient(135deg,#b5835a,#6e4a2d)"><span class="bd" style="background:#2e7d32">Available</span></div><small>Leather Bag<br><strong>$1,450</strong></small></div>
+        <div class="s-card"><div class="im" style="background:linear-gradient(135deg,#8aa0b5,#4b6075)"><span class="bd" style="background:#2e7d32">Available</span></div><small>Running Shoes<br><strong>$1,800</strong></small></div>
+        <div class="s-card"><div class="im" style="background:linear-gradient(135deg,#d98ab0,#8e3a64)"><span class="bd" style="background:#2e7d32">Available</span></div><small>Perfume Set<br><strong>$1,100</strong></small></div>
+        <div class="s-card"><div class="im" style="background:linear-gradient(135deg,#e0b865,#a8742a)"><span class="bd" style="background:#121212">Reserved</span></div><small>Table Lamp<br><strong>$600</strong></small></div>
+        <div class="s-card"><div class="im" style="background:linear-gradient(135deg,#8fc9a3,#3c8a5b)"><span class="bd" style="background:#2e7d32">Available</span></div><small>Tote Bag<br><strong>$250</strong></small></div>
+      </div>
+    </div></div>
+  </section>
+
+  <div class="body">
+    <div class="card feat">
+      <h2>Everything you need to sell</h2>
+      <div class="fg">
+        <div class="f"><div class="ico">&#128722;</div><b>Cart &amp; checkout</b><span>Shoppers add items and check out in a slide-out cart.</span></div>
+        <div class="f"><div class="ico">&#128230;</div><b>Cash on delivery</b><span>Simple COD orders with name, phone and address.</span></div>
+        <div class="f"><div class="ico">&#128172;</div><b>Orders to WhatsApp</b><span>Every order opens a ready-made WhatsApp message.</span></div>
+        <div class="f"><div class="ico">&#128202;</div><b>Google Sheet log</b><span>Orders saved to a sheet, with optional email alerts.</span></div>
+        <div class="f"><div class="ico">&#9999;&#65039;</div><b>Post generator</b><span>Fill a form, copy, paste. Your listing is ready.</span></div>
+        <div class="f"><div class="ico">&#127991;&#65039;</div><b>Smart badges</b><span>Sale, Available, Reserved and Sold shown automatically.</span></div>
+        <div class="f"><div class="ico">&#128666;</div><b>Shipping fees</b><span>Flat fee or a different fee for each item.</span></div>
+        <div class="f"><div class="ico">&#128241;</div><b>Mobile ready</b><span>Fast, clean layout that works on any phone.</span></div>
+      </div>
+      <div class="extras"><b>Optional extras:</b> live auctions &#8226; push notifications &#8226; blog section &#8226; search &#8226; any currency &#8226; Google Analytics</div>
+    </div>
+
+    <div class="row2">
+      <div class="card sec">
+        <h2>Start in 3 steps</h2>
+        <ol class="steps">
+          <li><div><b>Upload the theme</b><span>One file, installed from Blogger's Theme page.</span></div></li>
+          <li><div><b>Add your WhatsApp number</b><span>Edit one settings block. Nothing else to code.</span></div></li>
+          <li><div><b>Generate and publish posts</b><span>Use the generator, paste into Blogger, you're selling.</span></div></li>
+        </ol>
+      </div>
+      <div class="card sec">
+        <h2>What you get</h2>
+        <ul class="inc">
+          <li>Shop theme for Blogger</li>
+          <li>Listing (post) generator</li>
+          <li>Google Sheet orders script</li>
+          <li>Step-by-step setup guide</li>
+          <li>Sample shop to preview</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="cta">
+    <div class="tiers">
+      <div class="tier"><small>Self-install kit</small><div class="amt" contenteditable="true" spellcheck="false">&#8369;1,299</div></div>
+      <div class="tier alt"><small>We set it up for you</small><div class="amt" contenteditable="true" spellcheck="false">&#8369;2,999</div></div>
+    </div>
+    <div class="launch"><b>Launch offer</b><span contenteditable="true" spellcheck="false">&#8369;799 for the first 10 buyers (self-install kit)</span></div>
+    <div class="contact">
+      <span>Message to order</span>
+      <b contenteditable="true" spellcheck="false">Jason G. Amora</b>
+      <div class="ph" contenteditable="true" spellcheck="false">09054652408</div>
+    </div>
+    <div class="note">Blogger and WhatsApp are trademarks of their owners. Not affiliated.</div>
+  </div>
+</div></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<script>
+(function(){
+  var wrap=document.getElementById("wrap"), flyer=document.getElementById("flyer"), msg=document.getElementById("msg");
+  function say(t){ msg.textContent=t; msg.style.display="block"; clearTimeout(say.t); say.t=setTimeout(function(){ msg.style.display="none"; },3500); }
+
+  /* fit the flyer to small screens (screen only) */
+  var scale=1;
+  function fit(){
+    scale=Math.min(1,(window.innerWidth-24)/794);
+    wrap.style.transform="scale("+scale+")";
+    wrap.style.width=(794*scale)+"px"; wrap.style.height=(1123*scale)+"px";
+  }
+  fit(); window.addEventListener("resize",fit);
+
+  document.getElementById("bPdf").addEventListener("click",function(){ window.print(); });
+
+  document.getElementById("bImg").addEventListener("click",function(){
+    if(!window.html2canvas){ say("Image tool could not load. Use Print / PDF, or take a screenshot."); return; }
+    say("Making your image...");
+    var prev=wrap.style.transform; wrap.style.transform="none";
+    html2canvas(flyer,{scale:2,backgroundColor:"#ffffff",useCORS:true}).then(function(c){
+      wrap.style.transform=prev;
+      c.toBlob(function(b){
+        var a=document.createElement("a"); a.href=URL.createObjectURL(b); a.download="solo-seller-shop-flyer.png";
+        document.body.appendChild(a); a.click(); a.remove(); setTimeout(function(){ URL.revokeObjectURL(a.href); },4000);
+        say("Saved as solo-seller-shop-flyer.png");
+      },"image/png");
+    }).catch(function(){ wrap.style.transform=prev; say("Could not save the image. Use Print / PDF instead."); });
+  });
+})();
+</script>
+</body></html>
