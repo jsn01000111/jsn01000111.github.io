@@ -5,21 +5,19 @@
  */
 
 /* ============================================================
-   Web Game Boy — classic handheld look
-   Every size is in "u" (1/100 of the device width), so the whole
-   console scales to fit any phone or tablet. Phones held sideways
-   switch to a wide layout (see the bottom of this file).
+   Full-screen layout: the console fills the whole device screen.
+   - Upright:   screen on top, controls underneath.
+   - Sideways:  D-pad | screen | A/B.
+   The game screen always takes the biggest size that fits.
+   "u" is the control size unit, based on the screen size.
    ============================================================ */
 :root {
-  /* screen space left after notches / home bar */
-  --safe-w: calc(100vw - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
-  --safe-h: calc(100vh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
-  --gb-w: min(calc(var(--safe-w) * .94), calc(var(--safe-h) * .58), 680px);
-  --u: calc(var(--gb-w) / 100);
+  --u: min(1.12vw, 0.5vh, 6px);
+  --logo-h: calc(var(--u) * 10);   /* room kept under the screen for the logo */
 
-  --shell-hi: #dcdbd7;
+  --shell-hi: #d8d7d3;
   --shell: #c8c7c3;
-  --shell-lo: #b3b2ae;
+  --shell-lo: #b6b5b1;
   --bezel: #5b5d6e;
   --bezel-text: #c3c5d2;
   --navy: #2a2e7a;
@@ -29,35 +27,39 @@
   --pill: #8d8d96;
   --lcd: #9bbc0f;
   --lcd-dark: #0f380f;
-}
 
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-r: env(safe-area-inset-right, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
+  --safe-l: env(safe-area-inset-left, 0px);
+}
 @supports (height: 100dvh) {
-  :root {
-    --safe-h: calc(100dvh - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
-  }
+  :root { --u: min(1.12vw, 0.5dvh, 6px); }
 }
 
 * { box-sizing: border-box; }
 
-html, body { height: 100%; }
-
-body {
+html, body {
+  height: 100%;
   margin: 0;
   padding: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
   background: radial-gradient(ellipse at 50% 30%, #2c2c31 0%, #151517 70%);
   display: flex;
   justify-content: center;
   align-items: center;
-  min-height: 100vh;
-  min-height: 100dvh;
   font-family: 'Courier New', monospace;
-  overflow: hidden;
   color: #eee;
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
   -webkit-touch-callout: none;
 }
+body.playing { background: var(--shell); }
 
 .hidden { display: none !important; }
 
@@ -80,10 +82,10 @@ body {
   background: #26262b;
   border-radius: 16px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
-  max-width: min(90%, 520px);
+  max-width: min(90%, 560px);
 }
 #intro-screen h1 { color: var(--lcd); margin: 0 0 20px; }
-#intro-screen p { margin: 0 0 10px; line-height: 1.6; }
+#intro-screen p { margin: 0 0 10px; line-height: 1.7; }
 #intro-screen kbd {
   background: #3a3a42; border-radius: 4px; padding: 1px 6px;
   border-bottom: 2px solid #111; font-family: inherit;
@@ -96,113 +98,152 @@ body {
 }
 #intro-screen button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--ab-dark); }
 
-/* ---------------- Console shell ---------------- */
+/* ============================================================
+   Console shell — fills the screen
+   ============================================================ */
 #gameboy {
-  position: relative;
-  width: var(--gb-w);
-  aspect-ratio: 90 / 148;             /* real handheld proportions */
-  padding: 0 calc(var(--u) * 7);
-  display: flex;
-  flex-direction: column;
+  position: fixed;
+  inset: 0;
+  display: grid;
+  /* Upright layout */
+  grid-template-columns: 1fr 1fr;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    "bar    bar"
+    "screen screen"
+    "dpad   ab"
+    "menu   menu";
+  row-gap: calc(var(--u) * 2);
+  padding:
+    var(--safe-t)
+    calc(var(--safe-r) + var(--u) * 4)
+    calc(var(--safe-b) + var(--u) * 4)
+    calc(var(--safe-l) + var(--u) * 4);
   font-family: 'Trebuchet MS', 'Segoe UI', Arial, sans-serif;
-  background:
-    linear-gradient(160deg, var(--shell-hi) 0%, var(--shell) 40%, var(--shell-lo) 100%);
-  /* small corners everywhere except the big bottom-right curve */
-  border-radius:
-    calc(var(--u) * 3) calc(var(--u) * 3) calc(var(--u) * 20) calc(var(--u) * 3);
-  box-shadow:
-    inset calc(var(--u) * .6) calc(var(--u) * .6) calc(var(--u) * .8) rgba(255,255,255,.55),
-    inset calc(var(--u) * -.8) calc(var(--u) * -1) calc(var(--u) * 1.5) rgba(0,0,0,.22),
-    0 calc(var(--u) * 4) calc(var(--u) * 10) rgba(0,0,0,.65);
+  background: linear-gradient(160deg, var(--shell-hi) 0%, var(--shell) 45%, var(--shell-lo) 100%);
   touch-action: none;
+  overflow: hidden;
 }
 
-/* Top rail with the moulded groove + corner seams */
-.top-rail {
-  position: relative;
-  height: calc(var(--u) * 7);
-  margin: 0 calc(var(--u) * -7);
-  padding-left: calc(var(--u) * 11);
+.controls { display: contents; }   /* D-pad and A/B sit directly in the grid */
+
+/* ---------------- Top bar ---------------- */
+.top-bar {
+  grid-area: bar;
   display: flex;
+  justify-content: space-between;
   align-items: center;
+  min-height: calc(var(--u) * 9);
+  margin: 0 calc(var(--u) * -4);
+  padding: calc(var(--u) * .6) calc(var(--u) * 3);
   border-bottom: calc(var(--u) * .35) solid rgba(0,0,0,.14);
   box-shadow: 0 calc(var(--u) * .35) 0 rgba(255,255,255,.55);
 }
-.top-rail::before,
-.top-rail::after {
-  content: '';
-  position: absolute;
-  top: 0; bottom: 0;
-  width: calc(var(--u) * .35);
-  background: rgba(0,0,0,.14);
-  box-shadow: calc(var(--u) * .35) 0 0 rgba(255,255,255,.55);
-}
-.top-rail::before { left: calc(var(--u) * 7); }
-.top-rail::after  { right: calc(var(--u) * 7); }
 
 .power {
   display: flex;
   align-items: center;
   gap: calc(var(--u) * .8);
-  font-size: calc(var(--u) * 2.5);
+  font-size: calc(var(--u) * 2.6);
   letter-spacing: .12em;
-  color: #807f84;
+  color: #6f6e73;
   cursor: pointer;
-  padding: calc(var(--u) * 1) calc(var(--u) * 1.5);
-  border-radius: calc(var(--u) * 1);
+  padding: calc(var(--u) * 1.6) calc(var(--u) * 1.8);
+  border-radius: calc(var(--u) * 1.2);
+  touch-action: manipulation;
 }
 .power-tri { font-size: calc(var(--u) * 1.8); }
 .power-dot { color: #a22; }
-.power:active { background: rgba(0,0,0,.06); }
+.power:active { background: rgba(0,0,0,.08); }
 
-/* ---------------- Screen bezel ---------------- */
+.bar-buttons { display: flex; gap: calc(var(--u) * 1.6); }
+.bar-btn {
+  min-height: calc(var(--u) * 7);
+  min-width: calc(var(--u) * 11);
+  padding: 0 calc(var(--u) * 2.4);
+  border: none;
+  border-radius: 999px;
+  background: rgba(0,0,0,.09);
+  box-shadow: inset 0 calc(var(--u) * .3) calc(var(--u) * .6) rgba(0,0,0,.15);
+  color: #55545a;
+  font: 700 calc(var(--u) * 2.5) 'Trebuchet MS', Arial, sans-serif;
+  letter-spacing: .1em;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.bar-btn:active { background: rgba(0,0,0,.18); }
+.bar-btn:disabled { opacity: .4; }
+.bar-icon { min-width: calc(var(--u) * 8); padding: 0; display: grid; place-items: center; }
+.bar-icon svg {
+  width: calc(var(--u) * 4); height: calc(var(--u) * 4);
+  fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round;
+}
+
+/* ---------------- Screen (biggest 10:9 box that fits) ---------------- */
+.screen-area {
+  grid-area: screen;
+  container-type: size;            /* lets the screen measure the free space */
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  align-items: flex-start;          /* upright: screen at the top, thumbs at the bottom */
+  justify-content: center;
+  padding-top: calc(var(--u) * 2);
+}
+
+.screen-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
 .bezel {
-  margin-top: calc(var(--u) * 5);
+  --pad-x: calc(var(--u) * 3);
+  --pad-top: calc(var(--u) * 5.5);
+  --pad-bot: calc(var(--u) * 3);
+  /* screen width = biggest that fits the free width AND the free height */
+  --sw: min(
+    calc(100cqw - var(--pad-x) * 2),
+    calc((100cqh - var(--pad-top) - var(--pad-bot) - var(--logo-h)) * 10 / 9)
+  );
+  position: relative;
+  padding: var(--pad-top) var(--pad-x) var(--pad-bot);
   background: linear-gradient(180deg, #62647a, var(--bezel));
   border-radius:
-    calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 11) calc(var(--u) * 2);
-  padding: calc(var(--u) * 2.6) 0 calc(var(--u) * 6);
+    calc(var(--u) * 2) calc(var(--u) * 2) calc(var(--u) * 9) calc(var(--u) * 2);
   box-shadow:
     inset 0 calc(var(--u) * .4) calc(var(--u) * .8) rgba(255,255,255,.15),
     inset 0 calc(var(--u) * -.5) calc(var(--u) * 1) rgba(0,0,0,.35);
 }
 
 .bezel-label {
+  position: absolute;
+  top: 0; left: var(--pad-x); right: var(--pad-x);
+  height: var(--pad-top);
   display: flex;
   align-items: center;
   gap: calc(var(--u) * 1.6);
-  padding: 0 calc(var(--u) * 3.5);
-  font-size: calc(var(--u) * 2.1);
+  font-size: calc(var(--u) * 2);
   letter-spacing: .14em;
   color: var(--bezel-text);
   white-space: nowrap;
 }
+.bezel-text { order: 2; }
 .bezel-label::before,
 .bezel-label::after {
   content: '';
   flex: 1;
-  height: calc(var(--u) * 1.3);
-  background:
-    linear-gradient(to bottom,
-      #8c2b56 0 30%, transparent 30% 70%, #3a3f9a 70% 100%);
+  height: calc(var(--u) * 1.2);
+  background: linear-gradient(to bottom, #8c2b56 0 30%, transparent 30% 70%, #3a3f9a 70% 100%);
 }
+.bezel-label::before { order: 1; }
+.bezel-label::after  { order: 3; }
 
-.screen-row {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  margin-top: calc(var(--u) * 3);
-}
-
-.led-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: calc(var(--u) * 1);
-}
 .led {
-  width: calc(var(--u) * 2.4);
-  height: calc(var(--u) * 2.4);
+  order: 0;
+  flex: none;
+  width: calc(var(--u) * 2.2);
+  height: calc(var(--u) * 2.2);
   border-radius: 50%;
   background: #3b1114;
   box-shadow: inset 0 calc(var(--u) * .3) calc(var(--u) * .4) rgba(0,0,0,.6);
@@ -212,15 +253,10 @@ body {
   background: radial-gradient(circle at 35% 35%, #ffb3b3, #ff2020 55%, #b00000);
   box-shadow: 0 0 calc(var(--u) * 1.5) rgba(255, 40, 40, .9);
 }
-.led-label {
-  font-size: calc(var(--u) * 1.6);
-  letter-spacing: .08em;
-  color: var(--bezel-text);
-}
 
 #screen-container {
   position: relative;
-  width: calc(var(--u) * 58);
+  width: var(--sw);
   aspect-ratio: 10 / 9;                 /* 160 × 144 */
   background: var(--lcd);
   overflow: hidden;
@@ -257,53 +293,64 @@ body {
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  gap: calc(var(--u) * 2.5);
+  gap: 4%;
   text-align: center;
-  padding: calc(var(--u) * 3);
+  padding: 6%;
   color: var(--lcd-dark);
   font-family: 'Courier New', monospace;
   cursor: pointer;
   z-index: 1;
 }
 #screen-msg strong {
-  font-size: calc(var(--u) * 5);
+  font-size: calc(var(--sw) * .085);
   line-height: 1.1;
   letter-spacing: .05em;
   animation: blink 1.2s steps(2, start) infinite;
 }
-#screen-msg small { font-size: calc(var(--u) * 2.5); opacity: .8; }
+#screen-msg small { font-size: calc(var(--sw) * .042); opacity: .8; }
 #screen-msg.error strong { animation: none; }
 @keyframes blink { to { visibility: hidden; } }
+
+/* Small message bar at the bottom of the screen (saved / loaded …) */
+#toast {
+  position: absolute;
+  left: 50%;
+  bottom: 5%;
+  transform: translate(-50%, 30%);
+  padding: .35em .9em;
+  background: var(--lcd-dark);
+  color: var(--lcd);
+  font: 700 calc(var(--sw) * .05) 'Courier New', monospace;
+  letter-spacing: .08em;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .15s, transform .15s;
+  z-index: 2;
+}
+#toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 /* ---------------- Logo ---------------- */
 .logo {
   margin-top: calc(var(--u) * 2.5);
+  padding-left: calc(var(--u) * 1);
   color: var(--navy);
   font-style: italic;
   line-height: 1;
+  white-space: nowrap;
 }
-.logo-a { font-size: calc(var(--u) * 4.4); font-weight: 600; }
-.logo-b {
-  font-size: calc(var(--u) * 6.6);
-  font-weight: 900;
-  letter-spacing: .02em;
-}
+.logo-a { font-size: calc(var(--u) * 4); font-weight: 600; }
+.logo-b { font-size: calc(var(--u) * 6); font-weight: 900; letter-spacing: .02em; }
 
-/* ---------------- D-pad + A/B ---------------- */
-.controls {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: calc(var(--u) * 9);
-}
-
+/* ---------------- D-pad ---------------- */
 #dpad {
+  grid-area: dpad;
+  justify-self: center;
+  align-self: center;
   position: relative;
   width: calc(var(--u) * 34);
   height: calc(var(--u) * 34);
-  margin-left: calc(var(--u) * -1);
   border-radius: 50%;
-  /* recessed circle moulded into the shell */
   background: radial-gradient(circle, rgba(0,0,0,.10) 55%, rgba(0,0,0,.02) 70%, transparent 71%);
   touch-action: none;
   cursor: pointer;
@@ -343,16 +390,18 @@ body {
   background: radial-gradient(circle at 40% 40%, #151517, #2c2c30);
 }
 
-/* A / B in a slanted recessed pill */
+/* ---------------- A / B ---------------- */
 .ab {
+  grid-area: ab;
+  justify-self: center;
+  align-self: center;
   display: flex;
   gap: calc(var(--u) * 4);
   padding: calc(var(--u) * 1.6);
   border-radius: calc(var(--u) * 12);
   background: rgba(0,0,0,.08);
   box-shadow: inset 0 calc(var(--u) * .4) calc(var(--u) * .8) rgba(0,0,0,.15);
-  transform: rotate(-25deg) translateY(calc(var(--u) * -1.5));
-  margin-right: calc(var(--u) * -1);
+  transform: rotate(-25deg);
   position: relative;
   touch-action: none;
   cursor: pointer;
@@ -364,8 +413,13 @@ body {
   inset: calc(var(--u) * -7) calc(var(--u) * -5);
   border-radius: calc(var(--u) * 20);
 }
-.ab-item { pointer-events: none; }   /* the pad itself handles every touch */
-.ab-item { position: relative; display: flex; flex-direction: column; align-items: center; }
+.ab-item {
+  pointer-events: none;   /* the pad itself handles every touch */
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
 .ab-item .btn-label {
   position: absolute;
   bottom: calc(var(--u) * -6.2);
@@ -402,11 +456,11 @@ body {
 
 /* ---------------- Start / Select ---------------- */
 .menu-buttons {
+  grid-area: menu;
+  margin-top: calc(var(--u) * 7);   /* breathing room below D-pad / A-B */
   display: flex;
   justify-content: center;
-  gap: 0;
-  margin-top: calc(var(--u) * 7);
-  margin-right: calc(var(--u) * 8);
+  align-items: center;
 }
 .pill-item {
   display: flex;
@@ -414,7 +468,6 @@ body {
   align-items: center;
   gap: calc(var(--u) * 1.4);
   transform: rotate(-25deg);
-  /* padding = bigger invisible touch area (label counts too) */
   padding: calc(var(--u) * 2.5) calc(var(--u) * 1.5);
   touch-action: none;
   cursor: pointer;
@@ -430,7 +483,6 @@ body {
   cursor: pointer;
   border-radius: 999px;
   background: linear-gradient(180deg, #a3a3ac, var(--pill));
-  /* rubber pill sitting in a moulded slot */
   box-shadow:
     0 0 0 calc(var(--u) * .9) rgba(0,0,0,.07),
     0 calc(var(--u) * .6) 0 #5f5f68,
@@ -444,19 +496,19 @@ body {
     0 calc(var(--u) * .1) 0 #5f5f68;
 }
 
-/* ---------------- Speaker grille ---------------- */
+/* ---------------- Speaker grille (decoration) ---------------- */
 .speaker {
   position: absolute;
-  right: calc(var(--u) * 8);
-  bottom: calc(var(--u) * 8);
+  right: calc(var(--safe-r) + var(--u) * 5);
+  bottom: calc(var(--safe-b) + var(--u) * 5);
   display: flex;
-  gap: calc(var(--u) * 2);
+  gap: calc(var(--u) * 1.8);
   transform: rotate(-28deg);
   pointer-events: none;
 }
 .speaker span {
-  width: calc(var(--u) * 1.6);
-  height: calc(var(--u) * 15);
+  width: calc(var(--u) * 1.5);
+  height: calc(var(--u) * 12);
   border-radius: calc(var(--u) * 1);
   background: linear-gradient(90deg, #8f8e8a, #a9a8a4);
   box-shadow:
@@ -464,66 +516,77 @@ body {
     calc(var(--u) * .2) calc(var(--u) * .2) 0 rgba(255,255,255,.5);
 }
 
+/* ---------------- iPhone "Add to Home Screen" hint ---------------- */
+#ios-hint {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--safe-b) + 16px);
+  transform: translateX(-50%);
+  width: min(92%, 420px);
+  padding: 14px 16px;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  background: rgba(20, 20, 24, .94);
+  color: #eee;
+  border-radius: 14px;
+  box-shadow: 0 8px 24px rgba(0,0,0,.4);
+  font: 14px/1.45 -apple-system, 'Segoe UI', Arial, sans-serif;
+  z-index: 10;
+}
+#ios-hint[hidden] { display: none; }
+#ios-hint p { margin: 0; flex: 1; }
+#ios-hint .share-ico { display: inline-block; padding: 0 2px; }
+#ios-hint button {
+  border: none; border-radius: 999px; padding: 8px 16px;
+  background: var(--ab); color: #fff; font-weight: 700; font-size: 14px;
+}
+
 button:focus { outline: none; }
 button:focus-visible { outline: 2px solid var(--navy); outline-offset: 2px; }
 
 /* ============================================================
-   Wide layout — phones held sideways (and other short screens)
-   D-pad | screen | A/B side by side, so the screen stays big.
+   Sideways (landscape): D-pad | screen | A/B
    ============================================================ */
-@media (orientation: landscape) and (max-height: 600px) {
-  :root {
-    /* the wide console is ~180u × 92u */
-    --u: min(calc(var(--safe-w) * .96 / 180), calc(var(--safe-h) * .94 / 92));
+@media (orientation: landscape) {
+  :root { --u: min(1.05vh, 0.5vw, 6px); }
+  @supports (height: 100dvh) {
+    :root { --u: min(1.05dvh, 0.5vw, 6px); }
   }
 
   #gameboy {
-    width: calc(var(--u) * 180);
-    aspect-ratio: auto;
-    display: grid;
-    grid-template-columns: 1fr auto 1fr;
-    grid-template-rows: auto auto auto;
+    grid-template-columns: calc(var(--u) * 46) minmax(0, 1fr) calc(var(--u) * 46);
+    grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas:
-      "rail rail  rail"
-      "dpad bezel ab"
-      "logo menu  speaker";
-    align-items: center;
-    padding: 0 calc(var(--u) * 7) calc(var(--u) * 3);
-    border-radius:
-      calc(var(--u) * 4) calc(var(--u) * 4) calc(var(--u) * 14) calc(var(--u) * 4);
+      "bar  bar    bar"
+      "dpad screen ab"
+      ".    screen menu";
+    row-gap: calc(var(--u) * 1.5);
+    column-gap: calc(var(--u) * 3);
+    padding:
+      var(--safe-t)
+      calc(var(--safe-r) + var(--u) * 3)
+      calc(var(--safe-b) + var(--u) * 2.5)
+      calc(var(--safe-l) + var(--u) * 3);
   }
 
-  .top-rail { grid-area: rail; }
-  .controls { display: contents; }          /* let D-pad and A/B join the grid */
-
-  .bezel {
-    grid-area: bezel;
-    width: calc(var(--u) * 78);
-    margin-top: calc(var(--u) * 3);
-    padding-bottom: calc(var(--u) * 4);
+  .top-bar {
+    min-height: calc(var(--u) * 8);
+    margin: 0 calc(var(--u) * -3);
   }
-  .screen-row { grid-template-columns: 1fr auto 1fr; }
-
-  #dpad { grid-area: dpad; justify-self: center; margin: 0; }
-  .ab   { grid-area: ab;   justify-self: center; margin: 0; }
-
+  :root { --logo-h: 0px; }
   .logo {
-    grid-area: logo;
-    justify-self: center;
+    position: absolute;
+    left: calc(var(--safe-l) + var(--u) * 3 + var(--u) * 23);
+    bottom: calc(var(--safe-b) + var(--u) * 3);
+    transform: translateX(-50%);
     margin: 0;
+    padding: 0;
   }
-  .logo-a { font-size: calc(var(--u) * 3.6); }
-  .logo-b { font-size: calc(var(--u) * 5.4); }
-
-  .menu-buttons {
-    grid-area: menu;
-    margin: calc(var(--u) * 1) 0 0;
-  }
-
-  .speaker {
-    grid-area: speaker;
-    position: static;
-    justify-self: center;
-    transform: rotate(-28deg) scale(.6);
-  }
+  .menu-buttons { margin-top: 0; }
+  .logo-a { font-size: calc(var(--u) * 3.4); }
+  .logo-b { font-size: calc(var(--u) * 5); }
+  .menu-buttons { align-self: end; }
+  .speaker { display: none; }
+  .screen-area { align-items: center; padding-top: 0; }
 }
