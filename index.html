@@ -134,6 +134,15 @@
     .app-bar span { font-size: 13px; color: #dfe3ee; white-space: nowrap; }
     a.app:hover { color: #fff; }
 
+    .ext { display: flex; flex-direction: column; justify-content: space-between; gap: 14px; }
+    .ext b { font-family: 'Space Grotesk', sans-serif; font-size: 20px; display: block; }
+    .ext .desc { color: var(--muted); font-size: 14px; display: block; max-width: 420px; }
+    .ext-head { display: flex; align-items: center; gap: 12px; }
+    .ext-logo { width: 44px; height: 44px; flex: none; }
+    .ext-row { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 14px; }
+    .ext-btn { white-space: nowrap; background: var(--text); color: var(--bg); font-weight: 600; font-size: 14px; padding: 10px 16px; border-radius: 999px; }
+    a.ext:hover .ext-btn { background: var(--accent); color: var(--on-accent); }
+
     .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
     .chips a { text-decoration: none; color: var(--text); background: var(--chip); padding: 10px 14px; border-radius: 999px; font-size: 14px; }
     .chips a:hover { color: var(--text); outline: 1px solid var(--muted); }
@@ -194,6 +203,13 @@
           <a href="/jgvia-blog/code-runner-tool/">Code Runner</a>
         </div>
       </section>
+      <a class="card wide ext" href="https://chromewebstore.google.com/detail/all-notes-clipper/dkaflcobibgncoecjgdliokbimfcaggp" target="_blank" rel="noopener">
+        <span class="ext-head"><svg class="ext-logo" viewBox="0 0 108 108" aria-hidden="true"><rect width="108" height="108" rx="24" fill="#5B5BD6"/><path fill="#fff" d="M36,28h24l14,14v34a4,4 0 0 1 -4,4h-34a4,4 0 0 1 -4,-4v-44a4,4 0 0 1 4,-4z"/><path fill="#C9C9F5" d="M60,28v10a4,4 0 0 0 4,4h10z"/><path fill="#5B5BD6" d="M40,50h26v4h-26z M40,59h26v4h-26z M40,68h16v4h-16z"/></svg><span class="label">Chrome extension</span></span>
+        <span class="ext-row">
+          <span><b>All Notes Clipper</b><span class="desc">Save web pages, selected text, links and images to All Notes with one click or a right-click.</span></span>
+          <span class="ext-btn">Add to Chrome ↗</span>
+        </span>
+      </a>
     </main>
 
     <footer>© 2026 jsn01000111 · Hosted on GitHub Pages</footer>
