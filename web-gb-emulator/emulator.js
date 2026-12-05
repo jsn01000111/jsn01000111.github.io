@@ -41,12 +41,35 @@
   // that you can't feel it, long enough that the game always sees it.
   const FRAME_MS = 17;
   const MIN_HOLD_MS = 34;
-  const HAPTICS = false; // set to false to turn off the tiny vibration
+  const HAPTICS = true; // set to false to turn off the tiny vibration
 
   function sendJoypad() {
     if (!romLoaded || !WB) return;
     try { WB.setJoypadState({ ...joypad }); } catch (e) { /* ignore */ }
   }
+
+  // WasmBoy has its own built-in keyboard/gamepad reader. If it is on, it
+  // sends ITS state to the game every frame, overwriting our touch buttons,
+  // so presses only "land" now and then — which feels like input lag.
+  // WasmBoy can switch it back on when a game loads or starts, so we keep
+  // switching it off.
+  function takeOverJoypad() {
+    if (WB && typeof WB.disableDefaultJoypad === 'function') {
+      try { WB.disableDefaultJoypad(); } catch (_) {}
+    }
+  }
+
+  // While a game runs: keep the built-in reader off, and re-send any held
+  // buttons every frame so a press can never get lost.
+  let frameCount = 0;
+  function inputLoop() {
+    if (romLoaded) {
+      if (++frameCount % 30 === 0) takeOverJoypad();
+      if (Object.values(joypad).some(Boolean)) sendJoypad();
+    }
+    requestAnimationFrame(inputLoop);
+  }
+  requestAnimationFrame(inputLoop);
 
   function applyButton(name, down) {
     if (joypad[name] === down) return;
@@ -272,7 +295,7 @@
       useGbcWhenOptional: true
     }, canvas);
     // We drive input ourselves, so turn off WasmBoy's built-in keyboard handler
-    if (typeof WB.disableDefaultJoypad === 'function') WB.disableDefaultJoypad();
+    takeOverJoypad();
     configured = true;
   }
 
@@ -288,7 +311,9 @@
 
       const romData = new Uint8Array(await file.arrayBuffer());
       await WB.loadROM(romData);
+      takeOverJoypad();
       await WB.play();
+      takeOverJoypad();
 
       romLoaded = true;
       hideMessage();
