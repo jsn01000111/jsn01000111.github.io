@@ -1,1 +1,131 @@
+<!DOCTYPE html>
+<!--
+  Web Boy — browser handheld emulator shell
+  Copyright (c) 2026 JSN01000111
+  Licensed under the GNU GPL v3.0 or later. See README.md.
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#c8c7c3" />
 
+  <!-- Installable app: opens full screen with no address bar / browser buttons -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Web Boy" />
+  <link rel="apple-touch-icon" href="icons/icon-180.png" />
+  <link rel="icon" type="image/png" href="icons/icon-192.png" />
+
+  <title>Web Game Boy</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="intro-screen">
+    <h1>Welcome to Web Game Boy!</h1>
+    <p>This emulator is designed for mobile devices.</p>
+    <p>Please open this page on your phone or tablet to play.</p>
+    <p>On desktop you can still continue — use the keyboard:<br>
+      <kbd>Arrows</kbd> move · <kbd>Z</kbd> A · <kbd>X</kbd> B · <kbd>Enter</kbd> Start · <kbd>Shift</kbd> Select<br>
+      <kbd>1</kbd> save state · <kbd>2</kbd> load state · <kbd>3</kbd> 3D mode · <kbd>F</kbd> full screen</p>
+    <button id="continue-button" hidden>Continue to Emulator</button>
+  </div>
+
+  <main id="gameboy" class="hidden" aria-label="Handheld emulator">
+    <!-- Top bar: power switch (load ROM) + save / load / full screen -->
+    <header class="top-bar">
+      <label class="power" for="rom-loader" title="Load ROM">
+        <span class="power-tri">◀</span>OFF<span class="power-dot">•</span>ON<span class="power-tri">▶</span>
+      </label>
+      <div class="bar-buttons">
+        <button class="bar-btn" id="save-btn" title="Save state (1)">SAVE</button>
+        <button class="bar-btn" id="load-btn" title="Load state (2)">LOAD</button>
+        <button class="bar-btn" id="btn-3d" title="3D mode (3)" aria-pressed="false">3D</button>
+        <button class="bar-btn bar-icon" id="fs-btn" title="Full screen (F)" aria-label="Full screen">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" /></svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- Screen: grows to the biggest size that fits -->
+    <section class="screen-area">
+      <div class="screen-stack">
+      <div class="bezel">
+        <div class="bezel-label">
+          <span id="power-led" class="led" title="Power"></span>
+          <span class="bezel-text">WEB BOY · LCD 160×144</span>
+        </div>
+        <div id="screen-container">
+          <canvas id="screen" width="160" height="144"></canvas>
+          <div id="screen-msg">
+            <strong>INSERT<br>CARTRIDGE</strong>
+            <small>tap here to load a .gb / .gbc ROM</small>
+          </div>
+          <div id="toast" aria-live="polite"></div>
+        </div>
+      </div>
+      <!-- logo sits right under the screen -->
+      <div class="logo"><span class="logo-a">Web</span> <span class="logo-b">BOY</span></div>
+      </div>
+    </section>
+
+    <!-- D-pad + A/B -->
+    <section class="controls">
+      <div id="dpad" aria-label="D-pad" role="group">
+        <div class="dpad-cross">
+          <span class="dpad-bar h"></span>
+          <span class="dpad-bar v"></span>
+          <span class="dpad-arrow up"></span>
+          <span class="dpad-arrow down"></span>
+          <span class="dpad-arrow left"></span>
+          <span class="dpad-arrow right"></span>
+          <span class="dpad-dimple"></span>
+        </div>
+      </div>
+
+      <div class="ab">
+        <div class="ab-item">
+          <button class="btn-round" data-key="B" aria-label="B"></button>
+          <span class="btn-label">B</span>
+        </div>
+        <div class="ab-item">
+          <button class="btn-round" data-key="A" aria-label="A"></button>
+          <span class="btn-label">A</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Start / Select -->
+    <section class="menu-buttons">
+      <div class="pill-item">
+        <button class="btn-pill" data-key="SELECT" aria-label="Select"></button>
+        <span class="btn-label">SELECT</span>
+      </div>
+      <div class="pill-item">
+        <button class="btn-pill" data-key="START" aria-label="Start"></button>
+        <span class="btn-label">START</span>
+      </div>
+    </section>
+
+    <div class="speaker" aria-hidden="true">
+      <span></span><span></span><span></span><span></span><span></span><span></span>
+    </div>
+
+    <!-- iPhone has no full-screen button for web pages: explain the home-screen way -->
+    <div id="ios-hint" hidden>
+      <p><strong>Play full screen on iPhone</strong><br>
+        Tap <b>Share</b> <span class="share-ico">⬆︎</span> then <b>Add to Home Screen</b>,
+        and open Web Boy from your home screen.</p>
+      <button id="ios-hint-close">OK</button>
+    </div>
+
+    <input type="file" id="rom-loader" class="visually-hidden" accept=".gb,.gbc" />
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/wasmboy@0.7.1/dist/wasmboy.wasm.umd.js"></script>
+  <script src="emulator.js"></script>
+  <script src="diorama.js"></script>
+</body>
+</html>
