@@ -295,6 +295,11 @@
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), ms);
   }
   window.webBoyToast = toast;   // shared with diorama.js (3D mode)
+  // diorama.js (3D mode) reads the emulator's video memory through this
+  window.webBoy = {
+    get core() { return WB; },
+    get running() { return romLoaded && configured; }
+  };
 
   // Mobile browsers only allow audio after a user gesture
   function unlockAudio() {

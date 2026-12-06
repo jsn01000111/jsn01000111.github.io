@@ -7,7 +7,7 @@
  * Always tries the network first (so updates show up), and falls back to
  * the saved copy when offline.
  */
-const CACHE = 'webboy-v4';
+const CACHE = 'webboy-v5';
 const FILES = [
   './',
   './index.html',

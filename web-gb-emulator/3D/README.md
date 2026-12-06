@@ -9,7 +9,11 @@ A retro handheld emulator that runs in the browser. It plays your own `.gb` and 
 - **Full screen**: on Android, the address bar and navigation buttons hide on your first tap. The ⛶ button switches full screen on and off.
 - **Install as an app**: add it to your home screen and it opens full screen with no browser bars (this is the way to get full screen on iPhone). It also works offline once it has been opened.
 - **Save states**: **SAVE** stores your exact spot in the game and **LOAD** goes back to your latest save. Web Boy keeps one save slot per game in the browser, so saves survive closing the page.
-- **3D mode**: the **3D** button turns the game screen into a little diorama. Every pixel becomes a block. Colours that cover big areas (floors, walls, sky, empty space) stay flat, and everything else (characters, furniture, items, hearts, text) is raised. In classic 4-shade games, the background shade stays flat and the other shades rise. Drag the screen to tilt it, and double-tap to reset the view. It works with any game automatically, using plain WebGL with no extra downloads. It doesn't know what's a character and what's a background the way per-game 3D emulators do; it simply gives the whole picture depth.
+- **3D mode**: the **3D** button turns the game screen into a little diorama. Every pixel becomes a block. Drag the screen to tilt it, and double-tap to reset the view.
+  - **Sprite mode** (normal): Web Boy reads the Game Boy's video memory to find the sprites (characters, enemies, items) and the window layer (HUD, text boxes). Sprites stand tallest, the HUD becomes a raised panel, and background objects rise about half as much.
+  - **Colour mode** (fallback, if the memory can't be read): colours that cover big areas (floors, walls, sky) stay flat and everything else is raised.
+  - The message on screen shows which mode is active.
+  - It works with any regular ROM, with no per-game profiles. It's inspired by [3DSen](https://geodstudio.net) and [3DGB](https://github.com/SuckDuck/3dgb), which use hand-made per-tile profiles instead. It uses plain WebGL, with no extra downloads.
 - **Touch controls**:
   - A one-piece D-pad. Slide your thumb between directions, and press diagonals for 8-way movement.
   - You can hold several buttons at once (for example run + jump).

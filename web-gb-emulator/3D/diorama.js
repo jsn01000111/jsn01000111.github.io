@@ -205,7 +205,7 @@
   const raised = new Uint8Array(W * H);
   const counts = new Map();
 
-  function buildHeights() {
+  function buildColourHeights() {
     offCtx.drawImage(src, 0, 0, W, H);
     const img = offCtx.getImageData(0, 0, W, H);
     const d = img.data;
@@ -277,6 +277,207 @@
     return img;
   }
 
+  // ---------------- reading sprites & layers from the emulator ----------------
+  // The Game Boy keeps a list of up to 40 sprites (characters, enemies, items)
+  // plus the tile graphics they use. Reading that from WasmBoy's memory tells
+  // us EXACTLY which pixels are sprites, and where the "window" layer (HUD,
+  // text boxes) is. Memory layout from WasmBoy 0.7.1 (core/constants.ts and
+  // core/memory/memoryMap.ts):
+  //   0x8000-0x9FFF video RAM  -> VIDEO_RAM_LOCATION + offset (+0x2000 for GBC bank 1)
+  //   0xE000-0xFFFF OAM, I/O   -> OTHER_GAMEBOY_INTERNAL_MEMORY_LOCATION + (addr - 0xE000)
+  const mem = {
+    state: 'idle',        // idle | starting | ok | failed
+    vramLoc: 0x800,       // defaults for WasmBoy 0.7.1, replaced by the real values if available
+    otherLoc: 0xC800,
+    gbc: false,
+    busy: false,
+    fails: 0,
+    vram: null, oam: null, io: null
+  };
+  const spriteMask = new Uint8Array(W * H);
+  const windowMask = new Uint8Array(W * H);
+  let layersReady = false;
+
+  const core = () => (window.webBoy && window.webBoy.core) || null;
+  const running = () => !!(window.webBoy && window.webBoy.running);
+
+  async function startMemory() {
+    const wb = core();
+    if (!wb || typeof wb._getWasmMemorySection !== 'function') { mem.state = 'failed'; return; }
+    mem.state = 'starting';
+    try {
+      if (typeof wb._getWasmConstant === 'function') {
+        const v = Number(await wb._getWasmConstant('VIDEO_RAM_LOCATION'));
+        const o = Number(await wb._getWasmConstant('OTHER_GAMEBOY_INTERNAL_MEMORY_LOCATION'));
+        if (Number.isFinite(v) && v > 0) mem.vramLoc = v;
+        if (Number.isFinite(o) && o > 0) mem.otherLoc = o;
+      }
+    } catch (_) { /* keep the 0.7.1 defaults */ }
+    try { if (typeof wb.isGBC === 'function') mem.gbc = !!(await wb.isGBC()); } catch (_) {}
+    mem.state = 'ok';
+  }
+
+  async function pollMemory() {
+    if (mem.busy || mem.state !== 'ok' || !running()) return;
+    const wb = core();
+    mem.busy = true;
+    try {
+      const [vram, hi] = await Promise.all([
+        wb._getWasmMemorySection(mem.vramLoc, mem.vramLoc + 0x4000),
+        wb._getWasmMemorySection(mem.otherLoc + 0x1E00, mem.otherLoc + 0x1F50)   // 0xFE00-0xFF4F
+      ]);
+      if (!vram || !hi || vram.length < 0x4000 || hi.length < 0x14C) throw new Error('short read');
+      mem.vram = vram;
+      mem.oam = hi.subarray(0, 0xA0);         // 0xFE00: 40 sprites × 4 bytes
+      mem.io = hi.subarray(0x100);            // 0xFF00: hardware registers
+      mem.fails = 0;
+    } catch (e) {
+      if (++mem.fails >= 5) {
+        mem.state = 'failed';
+        console.warn('3D: could not read sprite data, using colour mode.', e);
+        updateModeLabel();
+      }
+    } finally {
+      mem.busy = false;
+    }
+  }
+
+  // Work out which screen pixels are sprites / window from the memory snapshot
+  // The sprite list arrives a frame or two after the picture, so a moving
+  // character can be 1-3 pixels away from where the sprite list says. We
+  // slide each sprite's shape around and keep the position where it fits the
+  // picture best (pixels with the same colour number should look the same).
+  const SNAP = 3;
+  const lumBuf = new Float32Array(W * H);
+  const sprPix = new Int16Array(16 * 8 * 3);   // r, c, colour number for one sprite
+  const sum = new Float64Array(4), sq = new Float64Array(4), n = new Float64Array(4);
+
+  function bestOffset(sx, sy, count) {
+    let bestDx = 0, bestDy = 0, bestScore = Infinity;
+    for (let dy = -SNAP; dy <= SNAP; dy++) {
+      for (let dx = -SNAP; dx <= SNAP; dx++) {
+        sum.fill(0); sq.fill(0); n.fill(0);
+        let inside = 0;
+        for (let k = 0; k < count; k++) {
+          const y = sy + sprPix[k * 3] + dy, x = sx + sprPix[k * 3 + 1] + dx;
+          if (x < 0 || y < 0 || x >= W || y >= H) continue;
+          const ci = sprPix[k * 3 + 2], l = lumBuf[y * W + x];
+          sum[ci] += l; sq[ci] += l * l; n[ci]++; inside++;
+        }
+        if (!inside) continue;
+        let score = 0;
+        for (let ci = 1; ci < 4; ci++) if (n[ci]) score += sq[ci] - sum[ci] * sum[ci] / n[ci];
+        // different colour numbers should look different: reward contrast
+        let contrast = 0;
+        for (let a = 1; a < 4; a++) for (let b = a + 1; b < 4; b++)
+          if (n[a] && n[b]) contrast += Math.abs(sum[a] / n[a] - sum[b] / n[b]);
+        score = score / inside - contrast * 0.05 + (Math.abs(dx) + Math.abs(dy)) * 1e-4;
+        if (score < bestScore) { bestScore = score; bestDx = dx; bestDy = dy; }
+      }
+    }
+    return [bestDx, bestDy];
+  }
+
+  function buildLayers(d) {
+    layersReady = false;
+    if (mem.state !== 'ok' || !mem.vram) return;
+    const io = mem.io, oam = mem.oam, vram = mem.vram;
+    const lcdc = io[0x40];
+    if (!(lcdc & 0x80)) return;                         // screen is off
+
+    spriteMask.fill(0);
+    windowMask.fill(0);
+
+    // Window layer (HUD / text boxes): enabled by LCDC bit 5, placed at WX-7, WY
+    if (lcdc & 0x20) {
+      const wy = io[0x4A], wx = io[0x4B] - 7;
+      if (wy < H && wx < W) {
+        for (let y = Math.max(0, wy); y < H; y++) {
+          windowMask.fill(1, y * W + Math.max(0, wx), y * W + W);
+        }
+      }
+    }
+
+    // Sprites: LCDC bit 1 = on, bit 2 = 8×16 size
+    if (lcdc & 0x02) {
+      for (let p = 0, i = 0; p < W * H; p++, i += 4) {
+        lumBuf[p] = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255;
+      }
+      const tall = (lcdc & 0x04) !== 0;
+      const sh = tall ? 16 : 8;
+      for (let n = 0; n < 40; n++) {
+        const sy = oam[n * 4] - 16, sx = oam[n * 4 + 1] - 8;
+        if (sy <= -sh || sy >= H || sx <= -8 || sx >= W) continue;   // hidden
+        let tile = oam[n * 4 + 2];
+        const attr = oam[n * 4 + 3];
+        if (tall) tile &= 0xFE;
+        const bank = (mem.gbc && (attr & 0x08)) ? 0x2000 : 0;
+        const flipX = attr & 0x20, flipY = attr & 0x40;
+        // 1) the sprite's own shape (colour 0 = see-through)
+        let count = 0;
+        for (let r = 0; r < sh; r++) {
+          const row = flipY ? sh - 1 - r : r;
+          const a = bank + tile * 16 + row * 2;
+          const lo = vram[a], hiB = vram[a + 1];
+          for (let c = 0; c < 8; c++) {
+            const bit = flipX ? c : 7 - c;
+            const ci = (((hiB >> bit) & 1) << 1) | ((lo >> bit) & 1);
+            if (ci) { sprPix[count * 3] = r; sprPix[count * 3 + 1] = c; sprPix[count * 3 + 2] = ci; count++; }
+          }
+        }
+        if (!count) continue;
+        // 2) line it up with the current picture, then mark its pixels
+        const [dx, dy] = bestOffset(sx, sy, count);
+        for (let k = 0; k < count; k++) {
+          const y = sy + sprPix[k * 3] + dy, x = sx + sprPix[k * 3 + 1] + dx;
+          if (x >= 0 && y >= 0 && x < W && y < H) spriteMask[y * W + x] = 1;
+        }
+      }
+    }
+    layersReady = true;
+  }
+
+  function buildHeights() {
+    const img = buildColourHeights();
+    if (on && mem.state === 'idle' && running()) startMemory();
+    pollMemory();
+    buildLayers(img.data);
+    if (!layersReady) return img;
+
+    // Layers known: sprites tallest, window a raised panel, background lower
+    const d = img.data;
+    for (let p = 0, i = 0; p < W * H; p++, i += 4) {
+      if (spriteMask[p]) {
+        const lum = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255;
+        d[i + 3] = Math.round((0.8 + 0.2 * (1 - lum)) * 255);
+      } else if (windowMask[p]) {
+        d[i + 3] = Math.round(0.15 * 255 + d[i + 3] * 0.25);   // HUD panel, icons slightly raised
+      } else {
+        d[i + 3] = d[i + 3] >> 1;                         // background: half height
+      }
+    }
+    return img;
+  }
+
+  function modeName() {
+    if (mem.state === 'ok' && layersReady) return 'SPRITE MODE';
+    if (mem.state === 'failed') return 'COLOUR MODE';
+    return '';
+  }
+  let shownMode = '';
+  let lastImg = null;
+  function updateModeLabel() {
+    const m = modeName();
+    if (on && m && m !== shownMode) { shownMode = m; toast('3D · ' + m + ' · DRAG TO TILT', 2200); }
+    window.webBoy3D = {
+      mode: m || 'starting',
+      // height (0-1) of a screen pixel in the last frame — handy for checking
+      heightAt: (x, y) => (lastImg ? lastImg.data[(y * W + x) * 4 + 3] / 255 : null),
+      // for checking: how well the sprite layer matches the picture
+      _debug: () => ({ mask: spriteMask, img: lastImg && lastImg.data })
+    };
+  }
+
   // ---------------- drawing ----------------
   function resize() {
     const r = container.getBoundingClientRect();
@@ -293,6 +494,8 @@
     gl.bindTexture(gl.TEXTURE_2D, tex);
     try {
       const img = buildHeights();
+      lastImg = img;
+      updateModeLabel();
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, img.data);
     } catch (_) { /* picture not ready yet */ }
 
@@ -339,7 +542,8 @@
     if (on) {
       yaw = DEFAULT_YAW; pitch = DEFAULT_PITCH; lastTouch = -1e9;
       raf = requestAnimationFrame(frame);
-      if (!quiet) toast('3D ON · DRAG TO TILT', 1800);
+      shownMode = '';
+      if (!quiet) toast('3D ON', 1200);
     } else if (!quiet) {
       toast('3D OFF');
     }
