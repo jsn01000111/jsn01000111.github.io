@@ -6,8 +6,9 @@
  * 3D diorama mode
  * ---------------
  * Takes the live 160×144 game picture and turns every pixel into a small
- * block. Darker pixels stick out further, so outlines, characters and text
- * pop up from the background. Works with any game, no per-game setup.
+ * block. Colours that cover big areas of the screen (floors, walls, sky,
+ * empty space) stay flat; everything else — characters, furniture, items,
+ * hearts, text — is raised. Works with any game, no per-game setup.
  *
  * Plain WebGL 2 (no libraries): one cube shape drawn 23,040 times
  * ("instancing"); the GPU reads each block's colour straight from the
@@ -17,8 +18,8 @@
   'use strict';
 
   const W = 160, H = 144;
-  const DEPTH = 7;             // how far the darkest pixels stick out
-  const BASE = 0.6;           // thickness of the lightest pixels
+  const DEPTH = 7;          // how far objects stick out
+  const BASE = 0.6;         // thickness of flat ground
   const FOV = 34 * Math.PI / 180;
   const DEFAULT_YAW = 0;
   const DEFAULT_PITCH = 30 * Math.PI / 180;
@@ -81,9 +82,9 @@
   out vec3 vColor;
   out float vLight;
   void main() {
-    vec3 c = texelFetch(uTex, ivec2(aCell), 0).rgb;
-    float lum = dot(c, vec3(0.299, 0.587, 0.114));
-    float h = uBase + (1.0 - lum) * uDepth;
+    vec4 t = texelFetch(uTex, ivec2(aCell), 0);
+    vec3 c = t.rgb;
+    float h = uBase + t.a * uDepth;       // height worked out per pixel (see buildHeights)
     vec3 p = vec3(aCell.x + aPos.x - 80.0,
                   72.0 - aCell.y - aPos.y,
                   aPos.z * h);
@@ -189,6 +190,93 @@
     return o;
   }
 
+  // ---------------- deciding how tall each pixel is ----------------
+  // A colour counts as "ground" when it covers a big part of the screen.
+  // Coverage is smoothed over time (and has a little hysteresis) so the
+  // scene doesn't flicker while the game scrolls.
+  const off = document.createElement('canvas');
+  off.width = W; off.height = H;
+  const offCtx = off.getContext('2d', { willReadFrequently: true });
+  const coverage = new Map();          // colour key -> smoothed share of the screen
+  const ground = new Set();            // colour keys treated as flat ground
+  const GROUND_ON = 0.03, GROUND_OFF = 0.02, SMOOTH = 0.15;   // 3% of the screen
+  let paletteMode = true;              // true = few colours (classic games)
+  const keys = new Uint32Array(W * H);
+  const raised = new Uint8Array(W * H);
+  const counts = new Map();
+
+  function buildHeights() {
+    offCtx.drawImage(src, 0, 0, W, H);
+    const img = offCtx.getImageData(0, 0, W, H);
+    const d = img.data;
+
+    // 1) count how much of the screen each colour covers
+    counts.clear();
+    for (let i = 0, p = 0; p < W * H; p++, i += 4) {
+      const k = ((d[i] >> 3) << 10) | ((d[i + 1] >> 3) << 5) | (d[i + 2] >> 3);
+      keys[p] = k;
+      counts.set(k, (counts.get(k) || 0) + 1);
+    }
+    for (const [k, v] of coverage) if (!counts.has(k)) {
+      const nv = v * (1 - SMOOTH);
+      if (nv < 0.005) { coverage.delete(k); ground.delete(k); } else coverage.set(k, nv);
+    }
+    for (const [k, n] of counts) {
+      const share = n / (W * H);
+      const v = coverage.has(k) ? coverage.get(k) * (1 - SMOOTH) + share * SMOOTH : share;
+      coverage.set(k, v);
+      if (v > GROUND_ON) ground.add(k);
+      else if (v < GROUND_OFF) ground.delete(k);
+    }
+
+    // Classic (4-shade) games: every shade covers a lot, so the "big area"
+    // rule would flatten everything. With few colours, the most common shade
+    // is the background and other shades rise by how different they are.
+    let significant = 0, topKey = -1, topShare = 0;
+    for (const [k, v] of coverage) {
+      if (v > 0.002) significant++;
+      if (v > topShare) { topShare = v; topKey = k; }
+    }
+    if (significant <= 5) paletteMode = true;
+    else if (significant >= 8) paletteMode = false;
+
+    if (paletteMode) {
+      const bgL = topKey < 0 ? 1 :
+        (((topKey >> 10) & 31) * 0.299 + ((topKey >> 5) & 31) * 0.587 + (topKey & 31) * 0.114) / 31;
+      for (let p = 0, i = 0; p < W * H; p++, i += 4) {
+        if (keys[p] === topKey) { d[i + 3] = 0; continue; }
+        const lum = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255;
+        const diff = Math.min(1, Math.abs(lum - bgL) / 0.6);
+        d[i + 3] = Math.round((0.15 + 0.85 * diff) * 255);
+      }
+      return img;
+    }
+
+    // 2) colourful games: raise everything that isn't ground
+    for (let p = 0; p < W * H; p++) raised[p] = ground.has(keys[p]) ? 0 : 1;
+
+    // 3) write heights into the alpha channel (0 = flat, 255 = tallest)
+    for (let y = 0, p = 0; y < H; y++) {
+      for (let x = 0; x < W; x++, p++) {
+        const i = p * 4;
+        const lum = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) / 255;
+        let h;
+        if (raised[p]) {
+          h = 0.55 + 0.45 * (1 - lum);                 // objects: tall, darker a bit taller
+        } else {
+          // a DARK ground pixel touching an object is usually that object's
+          // outline (black outlines are common), so it's raised with it
+          const touches = lum < 0.3 && (
+            (x > 0 && raised[p - 1]) || (x < W - 1 && raised[p + 1]) ||
+            (y > 0 && raised[p - W]) || (y < H - 1 && raised[p + W]));
+          h = touches ? 0.55 : 0.06 * (1 - lum);        // ground: almost flat
+        }
+        d[i + 3] = Math.round(h * 255);
+      }
+    }
+    return img;
+  }
+
   // ---------------- drawing ----------------
   function resize() {
     const r = container.getBoundingClientRect();
@@ -204,7 +292,8 @@
     // copy the current game picture into the texture
     gl.bindTexture(gl.TEXTURE_2D, tex);
     try {
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+      const img = buildHeights();
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, img.data);
     } catch (_) { /* picture not ready yet */ }
 
     // gentle sway when you're not touching it
